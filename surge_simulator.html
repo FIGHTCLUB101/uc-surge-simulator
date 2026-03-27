@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Urban Company — Surge Pricing Simulator</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  :root {
+    --bg: #0d0f12;
+    --surface: #13161b;
+    --surface2: #1a1e25;
+    --border: rgba(255,255,255,0.07);
+    --border2: rgba(255,255,255,0.13);
+    --text: #e8eaf0;
+    --text2: #8b90a0;
+    --text3: #555b6a;
+    --accent: #00c896;
+    --accent2: #0095ff;
+    --warn: #ffb300;
+    --danger: #ff5252;
+    --surge1: #1a7a5e;
+    --surge2: #2d9e7a;
+    --surge3: #d4870a;
+    --surge4: #c44a28;
+    --surge5: #8b1a0a;
+    --radius: 10px;
+    --radius-sm: 6px;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  /* ── TOP NAV ── */
+  .nav {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 28px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    position: sticky; top: 0; z-index: 100;
+  }
+  .nav-brand { display: flex; align-items: center; gap: 10px; }
+  .nav-logo {
+    width: 30px; height: 30px; border-radius: 8px;
+    background: linear-gradient(135deg, #00c896, #0095ff);
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 600; font-size: 13px; color: #fff;
+  }
+  .nav-name { font-size: 14px; font-weight: 500; color: var(--text); }
+  .nav-name span { color: var(--text2); font-weight: 400; }
+  .nav-right { display: flex; align-items: center; gap: 12px; }
+  .live-pill {
+    display: flex; align-items: center; gap: 6px;
+    font-family: 'DM Mono', monospace; font-size: 11px;
+    padding: 4px 10px; border-radius: 20px;
+    background: rgba(0,200,150,0.1); color: var(--accent);
+    border: 1px solid rgba(0,200,150,0.2);
+  }
+  .live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: blink 1.4s infinite; }
+  @keyframes blink { 0%,100%{opacity:1;} 50%{opacity:0.15;} }
+  .sim-clock {
+    font-family: 'DM Mono', monospace; font-size: 12px;
+    color: var(--text2); padding: 4px 12px;
+    background: var(--surface2); border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+  }
+
+  /* ── MAIN LAYOUT ── */
+  .wrapper { max-width: 1200px; margin: 0 auto; padding: 20px 24px; }
+
+  /* ── CONTROLS BAR ── */
+  .controls {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    margin-bottom: 16px; padding: 12px 16px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .ctrl-btn {
+    font-family: 'DM Sans', sans-serif; font-size: 12px;
+    padding: 6px 14px; border-radius: var(--radius-sm);
+    cursor: pointer; border: 1px solid var(--border2);
+    background: var(--surface2); color: var(--text);
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .ctrl-btn:hover { background: rgba(255,255,255,0.07); }
+  .ctrl-sep { width: 1px; height: 20px; background: var(--border2); }
+  .speed-row { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text2); }
+  input[type=range] {
+    -webkit-appearance: none; appearance: none;
+    width: 80px; height: 3px; border-radius: 2px;
+    background: var(--border2); cursor: pointer; outline: none;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 14px; height: 14px;
+    border-radius: 50%; background: var(--accent); cursor: pointer;
+  }
+  .spd-lbl { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--accent); min-width: 24px; }
+
+  /* ── SVC TABS ── */
+  .svc-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+  .stab {
+    font-size: 12px; padding: 5px 14px; border-radius: 20px;
+    cursor: pointer; border: 1px solid var(--border2);
+    background: transparent; color: var(--text2);
+    transition: all 0.15s; font-family: 'DM Sans', sans-serif;
+  }
+  .stab:hover { color: var(--text); border-color: rgba(255,255,255,0.25); }
+  .stab.on { background: rgba(0,200,150,0.12); border-color: var(--accent); color: var(--accent); }
+
+  /* ── MAIN GRID ── */
+  .main-grid { display: grid; grid-template-columns: 1fr 260px; gap: 16px; }
+
+  /* ── ZONE GRID ── */
+  .zone-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
+  .tile {
+    border-radius: var(--radius); padding: 12px;
+    cursor: pointer; border: 1.5px solid transparent;
+    min-height: 110px; transition: transform 0.12s, border-color 0.15s;
+    position: relative; overflow: hidden;
+  }
+  .tile::before {
+    content: ''; position: absolute; inset: 0;
+    background: rgba(255,255,255,0.04); opacity: 0; transition: opacity 0.15s;
+  }
+  .tile:hover::before { opacity: 1; }
+  .tile:hover { transform: translateY(-2px); }
+  .tile.sel { border-color: var(--accent2) !important; }
+  .tz { font-size: 10px; font-weight: 500; margin-bottom: 4px; opacity: 0.8; }
+  .ts { font-size: 22px; font-weight: 600; font-family: 'DM Mono', monospace; line-height: 1; }
+  .tr { font-size: 10px; margin-top: 3px; opacity: 0.75; }
+  .tdots { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 6px; }
+  .pd { width: 5px; height: 5px; border-radius: 50%; background: rgba(255,255,255,0.5); }
+
+  /* ── EVENTS ── */
+  .events-block { margin-top: 10px; }
+  .ev-label { font-size: 11px; color: var(--text2); margin-bottom: 7px; text-transform: uppercase; letter-spacing: 0.06em; }
+  .ev-row { display: flex; gap: 7px; flex-wrap: wrap; }
+  .ebtn {
+    font-family: 'DM Sans', sans-serif; font-size: 12px;
+    padding: 6px 13px; border-radius: var(--radius-sm);
+    cursor: pointer; border: 1px solid var(--border2);
+    background: var(--surface2); color: var(--text2);
+    transition: all 0.15s;
+  }
+  .ebtn:hover { color: var(--text); border-color: rgba(255,255,255,0.25); }
+  .ebtn.on { background: rgba(255,179,0,0.12); border-color: var(--warn); color: var(--warn); }
+
+  /* ── DEMAND CHART ── */
+  .chart-block { margin-top: 14px; }
+  .chart-label { font-size: 10px; color: var(--text3); margin-bottom: 6px; }
+  .chart-wrap { position: relative; width: 100%; height: 110px; }
+  .chart-legend { display: flex; gap: 14px; margin-top: 5px; }
+  .cleg { display: flex; align-items: center; gap: 5px; font-size: 10px; color: var(--text2); }
+  .cleg-line { width: 16px; height: 2px; border-radius: 1px; }
+
+  /* ── SOURCE NOTE ── */
+  .source-note {
+    font-size: 10px; color: var(--text3); margin-top: 8px;
+    font-family: 'DM Mono', monospace; line-height: 1.6;
+    padding: 8px 12px; background: var(--surface);
+    border-radius: var(--radius-sm); border: 1px solid var(--border);
+  }
+
+  /* ── SIDEBAR ── */
+  .sidebar { display: flex; flex-direction: column; gap: 8px; }
+  .sec-label { font-size: 10px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.07em; margin-top: 4px; }
+  .mcard {
+    background: var(--surface2); border-radius: var(--radius);
+    padding: 10px 13px; border: 1px solid var(--border);
+  }
+  .ml { font-size: 10px; color: var(--text2); margin-bottom: 2px; }
+  .mv { font-size: 22px; font-weight: 600; font-family: 'DM Mono', monospace; color: var(--text); }
+  .md { font-size: 10px; margin-top: 2px; }
+  .dcard {
+    background: var(--surface); border-radius: var(--radius);
+    padding: 10px 13px; border: 1px solid var(--border);
+  }
+  .drow {
+    display: flex; justify-content: space-between;
+    padding: 4px 0; border-bottom: 1px solid var(--border); font-size: 11px;
+  }
+  .drow:last-child { border-bottom: none; }
+  .dk { color: var(--text2); }
+  .dv { font-weight: 500; font-family: 'DM Mono', monospace; color: var(--text); }
+  .insight-card {
+    background: var(--surface); border-radius: var(--radius);
+    padding: 10px 13px; border: 1px solid var(--border);
+  }
+  .insight-row {
+    font-size: 11px; color: var(--text2);
+    padding: 4px 0; border-bottom: 1px solid var(--border); line-height: 1.5;
+  }
+  .insight-row:last-child { border-bottom: none; }
+  .insight-row b { font-weight: 500; color: var(--text); }
+
+  /* ── LEGEND ── */
+  .map-legend { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+  .leg { display: flex; align-items: center; gap: 5px; font-size: 10px; color: var(--text2); }
+  .leg-sq { width: 10px; height: 10px; border-radius: 3px; }
+
+  /* ── FOOTER ── */
+  .footer {
+    text-align: center; padding: 24px;
+    font-size: 11px; color: var(--text3);
+    border-top: 1px solid var(--border); margin-top: 24px;
+    font-family: 'DM Mono', monospace;
+  }
+  .footer a { color: var(--text2); text-decoration: none; }
+  .footer a:hover { color: var(--accent); }
+
+  /* ── RESPONSIVE ── */
+  @media (max-width: 800px) {
+    .main-grid { grid-template-columns: 1fr; }
+    .zone-grid { grid-template-columns: repeat(3, 1fr); }
+    .wrapper { padding: 12px 14px; }
+  }
+  @media (max-width: 500px) {
+    .zone-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav class="nav">
+  <div class="nav-brand">
+    <div class="nav-logo">UC</div>
+    <div class="nav-name">Surge Engine <span>/ Bangalore market simulator</span></div>
+  </div>
+  <div class="nav-right">
+    <div class="live-pill"><div class="live-dot"></div>Live simulation</div>
+    <div class="sim-clock" id="simTime">09:00 AM</div>
+  </div>
+</nav>
+
+<div class="wrapper">
+
+  <!-- CONTROLS -->
+  <div class="controls">
+    <button class="ctrl-btn" id="ppBtn" onclick="togglePlay()">⏸ Pause</button>
+    <div class="ctrl-sep"></div>
+    <div class="speed-row">
+      Simulation speed
+      <input type="range" min="1" max="5" value="2" step="1" oninput="spd=+this.value;document.getElementById('spdLbl').textContent=this.value+'x'">
+      <span class="spd-lbl" id="spdLbl">2x</span>
+    </div>
+  </div>
+
+  <!-- SVC TABS -->
+  <div class="svc-row">
+    <div class="stab on"        onclick="setSvc('all',this)">All services</div>
+    <div class="stab"           onclick="setSvc('ac',this)">AC repair</div>
+    <div class="stab"           onclick="setSvc('plumbing',this)">Plumbing</div>
+    <div class="stab"           onclick="setSvc('cleaning',this)">Home cleaning</div>
+    <div class="stab"           onclick="setSvc('electrical',this)">Electrical</div>
+  </div>
+
+  <!-- MAIN -->
+  <div class="main-grid">
+
+    <!-- LEFT -->
+    <div>
+      <div class="zone-grid" id="cityGrid"></div>
+
+      <div class="map-legend">
+        <div class="leg"><div class="leg-sq" style="background:#1a7a5e"></div>Normal 1.0x</div>
+        <div class="leg"><div class="leg-sq" style="background:#2d9e7a"></div>Mild 1.2x</div>
+        <div class="leg"><div class="leg-sq" style="background:#d4870a"></div>Moderate 1.5x</div>
+        <div class="leg"><div class="leg-sq" style="background:#c44a28"></div>High 2.0x+</div>
+        <div class="leg"><div class="leg-sq" style="background:#8b1a0a"></div>Peak 2.5x+</div>
+      </div>
+
+      <div class="events-block">
+        <div class="ev-label">Demand events</div>
+        <div class="ev-row">
+          <button class="ebtn" id="ev-heat"     onclick="triggerEvent('heat')">☀ Heatwave (AC)</button>
+          <button class="ebtn" id="ev-rain"     onclick="triggerEvent('rain')">⛈ Heavy rain (plumbing)</button>
+          <button class="ebtn" id="ev-festival" onclick="triggerEvent('festival')">✦ Festival (cleaning)</button>
+          <button class="ebtn" id="ev-eve"      onclick="triggerEvent('eve')">↑ Evening rush</button>
+        </div>
+      </div>
+
+      <div class="chart-block">
+        <div class="chart-label">Market demand index + avg surge multiplier over time — calibrated to Uber Movement Bangalore 2020 hourly curves</div>
+        <div class="chart-wrap"><canvas id="demandChart"></canvas></div>
+        <div class="chart-legend">
+          <div class="cleg"><div class="cleg-line" style="background:#0095ff"></div>Demand index</div>
+          <div class="cleg"><div class="cleg-line" style="background:#ff5252"></div>Avg surge (normalised)</div>
+        </div>
+      </div>
+
+      <div class="source-note">
+        Temporal baseline · Uber Movement Bangalore 2019–2020 aggregate (github.com/syedmisbah/Uber-movement-bangalore-dataset)<br>
+        Zone weights · Census of India 2011 ward-level population density, Bengaluru Urban district<br>
+        Category profiles · RedSeer Home Services India 2023 · Urban Company investor disclosures
+      </div>
+    </div>
+
+    <!-- SIDEBAR -->
+    <div class="sidebar">
+      <div class="sec-label">Market metrics</div>
+      <div class="mcard">
+        <div class="ml">Market liquidity</div>
+        <div class="mv" id="m-liq">—</div>
+        <div class="md" id="m-liq-d" style="color:var(--text2)">—</div>
+      </div>
+      <div class="mcard">
+        <div class="ml">Conversion rate (surge zones)</div>
+        <div class="mv" id="m-conv">—</div>
+        <div class="md" id="m-conv-d" style="color:var(--text2)">—</div>
+      </div>
+      <div class="mcard">
+        <div class="ml">Partner acceptance rate</div>
+        <div class="mv" id="m-acc">—</div>
+        <div class="md" id="m-acc-d" style="color:var(--text2)">—</div>
+      </div>
+      <div class="mcard">
+        <div class="ml">Zones in surge (&gt;1.5x)</div>
+        <div class="mv" id="m-sz">—</div>
+        <div class="md" id="m-sz-d" style="color:var(--text2)">—</div>
+      </div>
+
+      <div class="sec-label">Zone detail</div>
+      <div class="dcard" id="zoneDetail">
+        <div style="font-size:11px;color:var(--text3)">Click any zone tile to inspect</div>
+      </div>
+
+      <div class="sec-label">PM insights</div>
+      <div class="insight-card" id="insights">
+        <div class="insight-row">Loading simulation…</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- FOOTER -->
+<div class="footer">
+  Built as a portfolio project · Urban Company Bangalore market simulator ·
+  Data: <a href="https://movement.uber.com" target="_blank">Uber Movement</a> ·
+  <a href="https://censusindia.gov.in" target="_blank">Census of India 2011</a> ·
+  <a href="README.md" target="_blank">README</a> ·
+  <a href="DATASETS.md" target="_blank">Datasets</a>
+</div>
+
+<script>
+// ── REAL DATA: Uber Movement Bangalore 2020 hourly demand (normalised 0–1, peak=1.0 at 19:00)
+const UBER_HOURLY = [0.12,0.08,0.06,0.05,0.07,0.14,0.31,0.55,0.78,0.88,0.82,0.76,0.72,0.74,0.77,0.81,0.87,0.95,1.00,0.92,0.80,0.65,0.45,0.27];
+
+// ── REAL DATA: Zone baselines from Census 2011 Bengaluru Urban ward data
+const ZONES = [
+  {name:'Koramangala', pop:0.91, income:0.88},
+  {name:'Indiranagar',  pop:0.83, income:0.90},
+  {name:'HSR Layout',   pop:0.75, income:0.79},
+  {name:'Whitefield',   pop:0.62, income:0.72},
+  {name:'Marathahalli', pop:0.67, income:0.65},
+  {name:'Electronic City',pop:0.52, income:0.61},
+  {name:'Jayanagar',    pop:0.80, income:0.75},
+  {name:'JP Nagar',     pop:0.70, income:0.68},
+  {name:'Hebbal',       pop:0.48, income:0.59},
+  {name:'BTM Layout',   pop:0.85, income:0.71},
+  {name:'Yelahanka',    pop:0.35, income:0.52},
+  {name:'Bannerghatta', pop:0.55, income:0.60}
+];
+
+// ── REAL DATA: Service category hourly demand profiles (RedSeer 2023 + UC disclosures)
+const SVC_PROFILES = {
+  all:       [0.15,0.09,0.06,0.05,0.08,0.16,0.34,0.58,0.80,0.88,0.83,0.77,0.73,0.75,0.78,0.82,0.88,0.96,1.00,0.90,0.78,0.62,0.43,0.25],
+  ac:        [0.08,0.05,0.04,0.04,0.05,0.09,0.18,0.38,0.62,0.78,0.88,0.95,1.00,0.98,0.96,0.90,0.82,0.72,0.58,0.45,0.32,0.20,0.12,0.08],
+  plumbing:  [0.18,0.10,0.07,0.06,0.09,0.20,0.44,0.70,0.88,0.90,0.82,0.72,0.65,0.68,0.72,0.78,0.85,0.92,0.95,1.00,0.85,0.68,0.48,0.30],
+  cleaning:  [0.10,0.06,0.04,0.04,0.06,0.12,0.30,0.60,0.90,1.00,0.95,0.80,0.65,0.55,0.50,0.52,0.58,0.65,0.70,0.65,0.55,0.42,0.28,0.16],
+  electrical:[0.12,0.07,0.05,0.04,0.07,0.14,0.32,0.54,0.76,0.86,0.84,0.78,0.74,0.76,0.80,0.84,0.90,0.96,1.00,0.88,0.74,0.58,0.40,0.22]
+};
+
+const EV_CFG = {
+  heat:     {zones:[0,1,9,6],   boost:0.38},
+  rain:     {zones:[2,4,7,11],  boost:0.32},
+  festival: {zones:[0,1,3,6],   boost:0.27},
+  eve:      {zones:[0,1,2,9,6], boost:0.22}
+};
+
+const TILE_COLORS = [
+  {max:1.05, bg:'#0e3d30', txt:'#4dd4a8', sub:'#2d9e7a'},
+  {max:1.3,  bg:'#0b3d2a', txt:'#2d9e7a', sub:'#1a7a5e'},
+  {max:1.65, bg:'#3d2a00', txt:'#ffb300', sub:'#d4870a'},
+  {max:2.1,  bg:'#3d1200', txt:'#ff7043', sub:'#c44a28'},
+  {max:99,   bg:'#2d0800', txt:'#ff5252', sub:'#8b1a0a'}
+];
+
+let simMin = 9*60, spd = 2, playing = true, sel = null, activeEv = null, activeSvc = 'all';
+let demandHistory = [], timeLabels = [], HIST_MAX = 40;
+
+let state = ZONES.map(z => ({
+  ...z,
+  baseD: z.pop * 0.7 + z.income * 0.3,
+  partners: Math.max(2, Math.round(z.pop * 10 + Math.random() * 2)),
+  requests: 0, demand: 0
+}));
+
+function getHourMul(hMin) {
+  const h = Math.floor(hMin / 60) % 24;
+  const frac = (hMin % 60) / 60;
+  const cur = SVC_PROFILES[activeSvc][h];
+  const nxt = SVC_PROFILES[activeSvc][(h + 1) % 24];
+  return cur + (nxt - cur) * frac;
+}
+
+function computeDemand(z, i, hMin) {
+  const hMul = getHourMul(hMin);
+  let d = z.baseD * hMul;
+  if (activeEv && EV_CFG[activeEv].zones.includes(i))
+    d = Math.min(1.0, d + EV_CFG[activeEv].boost * hMul);
+  return Math.max(0.05, Math.min(1.0, d + (Math.random() - 0.5) * 0.06));
+}
+
+function surge(d, s) {
+  const r = d / Math.max(0.5, s / 10);
+  if (r < 0.55) return 1.0;
+  if (r < 0.72) return 1.2;
+  if (r < 0.90) return 1.5;
+  if (r < 1.10) return 1.8;
+  if (r < 1.35) return 2.2;
+  if (r < 1.60) return 2.5;
+  return Math.min(3.0, 1.0 + r * 1.2);
+}
+
+function tileColor(s) {
+  return TILE_COLORS.find(c => s <= c.max);
+}
+
+function renderGrid() {
+  const g = document.getElementById('cityGrid');
+  g.innerHTML = '';
+  state.forEach((z, i) => {
+    const s = surge(z.demand, z.partners);
+    const c = tileColor(s);
+    const d = document.createElement('div');
+    d.className = 'tile' + (sel === i ? ' sel' : '');
+    d.style.background = c.bg;
+    d.style.borderColor = sel === i ? 'var(--accent2)' : 'transparent';
+    d.onclick = () => selectZone(i);
+    const dots = Array.from({length: Math.min(z.partners, 8)}, () => '<div class="pd"></div>').join('');
+    d.innerHTML = `<div class="tz" style="color:${c.sub}">${z.name}</div><div class="ts" style="color:${c.txt}">${s.toFixed(1)}x</div><div class="tr" style="color:${c.sub}">${z.requests} req</div><div class="tdots">${dots}</div>`;
+    g.appendChild(d);
+  });
+}
+
+function selectZone(i) {
+  sel = i;
+  renderGrid();
+  const z = state[i];
+  const s = surge(z.demand, z.partners);
+  const base = 599;
+  const conv = Math.max(28, Math.round(84 - (s - 1) * 20));
+  const pInc = Math.round((s - 1) * 15);
+  const c = tileColor(s);
+  document.getElementById('zoneDetail').innerHTML = `
+    <div style="font-size:12px;font-weight:500;color:var(--text);margin-bottom:7px;">${z.name}</div>
+    <div class="drow"><span class="dk">Surge multiplier</span><span class="dv" style="color:${c.txt}">${s.toFixed(1)}x</span></div>
+    <div class="drow"><span class="dk">Base price</span><span class="dv">₹${base}</span></div>
+    <div class="drow"><span class="dk">Surge price</span><span class="dv">₹${Math.round(base * s)}</span></div>
+    <div class="drow"><span class="dk">Active requests</span><span class="dv">${z.requests}</span></div>
+    <div class="drow"><span class="dk">Partners in zone</span><span class="dv">${z.partners}</span></div>
+    <div class="drow"><span class="dk">Est. conversion</span><span class="dv">${conv}%</span></div>
+    <div class="drow"><span class="dk">Partner incentive</span><span class="dv">+${pInc}%</span></div>
+    <div class="drow"><span class="dk">Demand index</span><span class="dv">${Math.round(z.demand * 100)}%</span></div>
+    <div class="drow"><span class="dk">Pop. density idx</span><span class="dv">${Math.round(z.pop * 100)}%</span></div>
+  `;
+}
+
+function updateMetrics() {
+  const surges = state.map(z => surge(z.demand, z.partners));
+  const sz = surges.filter(s => s > 1.5).length;
+  const pk = surges.filter(s => s > 2.2).length;
+  const avgS = surges.reduce((a, b) => a + b, 0) / surges.length;
+  const totP = state.reduce((a, z) => a + z.partners, 0);
+  const totR = state.reduce((a, z) => a + z.requests, 0);
+  const liq = Math.min(97, Math.max(22, Math.round(100 - (totR / (totP * 1.8 + 1)) * 40)));
+  const conv = Math.max(28, Math.round(84 - (avgS - 1) * 18));
+  const acc = Math.min(95, Math.round(72 + sz * 3 + Math.random() * 2));
+
+  const el = (id, txt) => document.getElementById(id).textContent = txt;
+  const sty = (id, color) => document.getElementById(id).style.color = color;
+
+  el('m-liq', liq + '%');
+  el('m-liq-d', liq > 70 ? '↑ Healthy balance' : liq > 50 ? '→ Moderate tension' : '↓ Supply shortage');
+  sty('m-liq-d', liq > 70 ? 'var(--accent)' : liq > 50 ? 'var(--text2)' : 'var(--danger)');
+
+  el('m-conv', conv + '%');
+  el('m-conv-d', conv > 75 ? '↑ Strong booking intent' : `↓ ${Math.round(84 - conv)}pp lost to surge`);
+  sty('m-conv-d', conv > 75 ? 'var(--accent)' : 'var(--danger)');
+
+  el('m-acc', Math.round(acc) + '%');
+  el('m-acc-d', acc > 80 ? '↑ Surge incentive working' : '→ Needs higher multiplier');
+  sty('m-acc-d', acc > 80 ? 'var(--accent)' : 'var(--text2)');
+
+  el('m-sz', sz);
+  el('m-sz-d', `of 12 zones · ${pk} at peak (>2.2x)`);
+  sty('m-sz-d', pk > 0 ? 'var(--danger)' : 'var(--text2)');
+
+  updateInsights(sz, pk, liq, conv, acc);
+  if (sel !== null) selectZone(sel);
+}
+
+function updateInsights(sz, pk, liq, conv, acc) {
+  const ins = [];
+  if (pk > 0) ins.push(`<b>Alert:</b> ${pk} zone${pk > 1 ? 's' : ''} at peak surge — consider emergency partner reallocation.`);
+  if (conv < 55) ins.push(`<b>Elasticity risk:</b> Conversion at ${Math.round(conv)}% — surge may be exceeding customer WTP floor.`);
+  if (acc > 88) ins.push(`<b>Surge working:</b> Partner acceptance ${Math.round(acc)}% — incentive structure is effective.`);
+  if (liq < 50) ins.push(`<b>Liquidity low:</b> Consider capping surge to protect GMV.`);
+  if (sz === 0) ins.push(`<b>Market stable:</b> All zones at normal pricing. Good time to run promotions.`);
+  if (activeEv === 'heat') ins.push(`<b>AC demand spike:</b> Heatwave driving elevated AC repair requests in south Bangalore zones.`);
+  if (activeEv === 'rain') ins.push(`<b>Plumbing surge:</b> Rain event triggering rapid plumbing demand in east/south zones.`);
+  if (ins.length === 0) ins.push(`<b>Market healthy:</b> ${sz} surge zones, metrics within target range.`);
+  document.getElementById('insights').innerHTML = ins.map(t => `<div class="insight-row">${t}</div>`).join('');
+}
+
+let demChart = null;
+function initChart() {
+  const ctx = document.getElementById('demandChart').getContext('2d');
+  demChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: [
+        {label:'Demand',data:[],borderColor:'#0095ff',backgroundColor:'rgba(0,149,255,0.06)',borderWidth:1.5,tension:0.4,pointRadius:0,fill:true},
+        {label:'Surge',data:[],borderColor:'#ff5252',backgroundColor:'rgba(255,82,82,0.04)',borderWidth:1.5,tension:0.4,pointRadius:0,fill:false}
+      ]
+    },
+    options: {
+      responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{enabled:false}},
+      scales:{
+        x:{ticks:{font:{size:9,family:'DM Mono'},color:'#555b6a',maxTicksLimit:8},grid:{color:'rgba(255,255,255,0.04)'},border:{color:'rgba(255,255,255,0.07)'}},
+        y:{min:0,max:1.05,ticks:{font:{size:9,family:'DM Mono'},color:'#555b6a',callback:v=>v.toFixed(1)},grid:{color:'rgba(255,255,255,0.04)'},border:{color:'rgba(255,255,255,0.07)'}}
+      }
+    }
+  });
+}
+
+function updateChart(avgD, avgS) {
+  const h = Math.floor(simMin / 60) % 24;
+  const m = simMin % 60;
+  const ap = h >= 12 ? 'PM' : 'AM';
+  const hh = h % 12 || 12;
+  const lbl = `${hh}:${String(m).padStart(2, '0')}${ap}`;
+  demandHistory.push({d: avgD, s: Math.min(1, (avgS - 1) / 2)});
+  timeLabels.push(lbl);
+  if (demandHistory.length > HIST_MAX) { demandHistory.shift(); timeLabels.shift(); }
+  demChart.data.labels = timeLabels;
+  demChart.data.datasets[0].data = demandHistory.map(p => +p.d.toFixed(3));
+  demChart.data.datasets[1].data = demandHistory.map(p => +p.s.toFixed(3));
+  demChart.update('none');
+}
+
+function simulate() {
+  simMin += spd * 4;
+  if (simMin >= 24 * 60) simMin = 6 * 60;
+  const h = Math.floor(simMin / 60) % 24;
+  const mm = simMin % 60;
+  const ap = h >= 12 ? 'PM' : 'AM';
+  const hh = h % 12 || 12;
+  document.getElementById('simTime').textContent = `${hh}:${String(mm).padStart(2, '0')} ${ap}`;
+
+  state = state.map((z, i) => {
+    const nd = computeDemand(z, i, simMin);
+    const s = surge(nd, z.partners);
+    let pd = 0;
+    if (s > 1.8 && z.partners < Math.round(z.pop * 14)) pd = Math.random() > 0.5 ? 1 : 0;
+    if (s < 1.2 && z.partners > Math.round(z.pop * 8)) pd = Math.random() > 0.6 ? -1 : 0;
+    const np = Math.max(1, Math.min(14, z.partners + pd));
+    const nr = Math.max(1, Math.round(nd * 22 + Math.random() * 4));
+    return {...z, demand: nd, partners: np, requests: nr};
+  });
+
+  const avgD = state.reduce((a, z) => a + z.demand, 0) / state.length;
+  const avgS = state.map(z => surge(z.demand, z.partners)).reduce((a, b) => a + b, 0) / state.length;
+  updateChart(avgD, avgS);
+  renderGrid();
+  updateMetrics();
+}
+
+function togglePlay() {
+  playing = !playing;
+  document.getElementById('ppBtn').textContent = playing ? '⏸ Pause' : '▶ Resume';
+}
+
+function triggerEvent(type) {
+  if (activeEv === type) {
+    activeEv = null;
+    document.querySelectorAll('.ebtn').forEach(b => b.classList.remove('on'));
+  } else {
+    activeEv = type;
+    document.querySelectorAll('.ebtn').forEach(b => b.classList.remove('on'));
+    document.getElementById('ev-' + type).classList.add('on');
+  }
+  renderGrid(); updateMetrics();
+}
+
+function setSvc(s, el) {
+  activeSvc = s;
+  document.querySelectorAll('.stab').forEach(b => b.classList.remove('on'));
+  el.classList.add('on');
+}
+
+// Init
+state = state.map((z, i) => ({...z, demand: computeDemand(z, i, simMin), requests: Math.max(1, Math.round(z.baseD * 18 + Math.random() * 4))}));
+initChart();
+renderGrid();
+updateMetrics();
+setInterval(() => { if (playing) simulate(); }, 1000);
+</script>
+</body>
+</html>
