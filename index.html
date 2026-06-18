@@ -288,7 +288,7 @@
       </div>
 
       <div class="chart-block">
-        <div class="chart-label">Market demand index + avg surge multiplier over time — calibrated to Uber Movement Bangalore 2020 hourly curves</div>
+        <div class="chart-label">Market demand index + avg surge multiplier over time — calibrated to Uber Movement Bangalore 2018 hourly curves</div>
         <div class="chart-wrap"><canvas id="demandChart"></canvas></div>
         <div class="chart-legend">
           <div class="cleg"><div class="cleg-line" style="background:#0095ff"></div>Demand index</div>
@@ -297,9 +297,10 @@
       </div>
 
       <div class="source-note">
-        Temporal baseline · Uber Movement Bangalore 2019–2020 aggregate (github.com/syedmisbah/Uber-movement-bangalore-dataset)<br>
-        Zone weights · Census of India 2011 ward-level population density, Bengaluru Urban district<br>
-        Category profiles · RedSeer Home Services India 2023 · Urban Company investor disclosures
+        Temporal baseline · Uber Movement Bangalore 2018 Q1-Q4 hourly aggregate, real data (github.com/syedmisbah/Uber-movement-bangalore-dataset)<br>
+        Zone population weight · Census of India 2011 BBMP ward population, real data, ward-mapped (see DATASETS.md)<br>
+        Zone income/affluence weight · estimated proxy, not from Census (see DATASETS.md)<br>
+        Category profiles · estimated from public RedSeer/CRISIL/UC summaries (reports themselves are paywalled)
       </div>
     </div>
 
@@ -351,23 +352,35 @@
 </div>
 
 <script>
-// ── REAL DATA: Uber Movement Bangalore 2020 hourly demand (normalised 0–1, peak=1.0 at 19:00)
-const UBER_HOURLY = [0.12,0.08,0.06,0.05,0.07,0.14,0.31,0.55,0.78,0.88,0.82,0.76,0.72,0.74,0.77,0.81,0.87,0.95,1.00,0.92,0.80,0.65,0.45,0.27];
+// ── REAL DATA: Uber Movement Bangalore 2018 Q1-Q4 hourly mean travel time, pooled
+// (~130k-148k ward-pair rows per hour), min-max normalised 0-1. Travel time is used
+// as a congestion/demand proxy (Uber Movement publishes travel times, not trip counts).
+// Derived by scripts/build_uber_hourly.js from data/raw/bangalore-2018-q[1-4]-hourly.csv
+// (mirror of the now-discontinued movement.uber.com). See data/processed/uber_hourly.json
+// and DATASETS.md for full methodology and caveats.
+const UBER_HOURLY = [0.11,0.063,0,0.004,0.047,0.102,0.214,0.441,0.653,0.751,0.746,0.741,0.719,0.664,0.657,0.71,0.782,0.901,1,0.901,0.699,0.531,0.368,0.215];
 
-// ── REAL DATA: Zone baselines from Census 2011 Bengaluru Urban ward data
+// ── REAL DATA: pop = Census 2011 BBMP ward population (min-max normalised 0-1),
+// mapped from the 12 informal locality names to BBMP wards -- see
+// data/processed/zone_population.json and DATASETS.md for the exact ward mapping
+// and flagged approximations (Indiranagar, Whitefield, Electronic City, Bannerghatta
+// don't have an exact 1:1 ward match). Derived by scripts/build_zone_population.js.
+// income = ESTIMATED affluence/commercial-activity proxy, not from Census (the H-series
+// household amenities tables aren't available as clean machine-readable data) -- kept as
+// a documented estimate, see DATASETS.md.
 const ZONES = [
-  {name:'Koramangala', pop:0.91, income:0.88},
-  {name:'Indiranagar',  pop:0.83, income:0.90},
-  {name:'HSR Layout',   pop:0.75, income:0.79},
-  {name:'Whitefield',   pop:0.62, income:0.72},
-  {name:'Marathahalli', pop:0.67, income:0.65},
-  {name:'Electronic City',pop:0.52, income:0.61},
-  {name:'Jayanagar',    pop:0.80, income:0.75},
-  {name:'JP Nagar',     pop:0.70, income:0.68},
-  {name:'Hebbal',       pop:0.48, income:0.59},
-  {name:'BTM Layout',   pop:0.85, income:0.71},
-  {name:'Yelahanka',    pop:0.35, income:0.52},
-  {name:'Bannerghatta', pop:0.55, income:0.60}
+  {name:'Koramangala', pop:0.277, income:0.88},
+  {name:'Indiranagar',  pop:0.877, income:0.90},
+  {name:'HSR Layout',   pop:1,     income:0.79},
+  {name:'Whitefield',   pop:0.61,  income:0.72},
+  {name:'Marathahalli', pop:0.319, income:0.65},
+  {name:'Electronic City',pop:0.757, income:0.61},
+  {name:'Jayanagar',    pop:0.18,  income:0.75},
+  {name:'JP Nagar',     pop:0,     income:0.68},
+  {name:'Hebbal',       pop:0.19,  income:0.59},
+  {name:'BTM Layout',   pop:0.685, income:0.71},
+  {name:'Yelahanka',    pop:0.41,  income:0.52},
+  {name:'Bannerghatta', pop:0.863, income:0.60}
 ];
 
 // ── REAL DATA: Service category hourly demand profiles (RedSeer 2023 + UC disclosures)

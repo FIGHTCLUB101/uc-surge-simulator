@@ -33,7 +33,11 @@ All datasets used to calibrate the surge pricing simulator. Each entry includes 
 5. Download as CSV
 
 ### What Was Extracted
-The `hod` (hour of day) column, aggregated across all zone pairs to produce a single city-wide demand index per hour. Values were normalised to 0–1 with the peak hour (7 PM) = 1.0. This 24-point curve is embedded directly in the simulator as `UBER_HOURLY`.
+`mean_travel_time` was averaged across every ward-pair, per hour-of-day (`hod`), pooling all four 2018 quarters (~130k–148k rows per hour — full file sizes match GitHub's reported `Content-Length` exactly, confirmed by direct download). The result was min-max normalised 0–1. Peak lands at hour 18 (6–7 PM), consistent with evening congestion. This is a **congestion proxy, not a literal demand/trip-count measurement** — Uber Movement only publishes travel times, never trip volumes, so "higher travel time → more activity that hour" is an assumption, not a direct read of demand.
+
+Reproducible: `node scripts/build_uber_hourly.js` (after downloading the 4 raw CSVs into `data/raw/`) regenerates `data/processed/uber_hourly.json`, whose `normalised` array is what's embedded in `index.html` as `UBER_HOURLY`.
+
+**Note on dates:** the live `movement.uber.com` portal referenced above is discontinued and no longer serves data (as of 2026). The only available data, via the GitHub mirror, covers **2016–2018** — not 2019–2020 as earlier documentation here claimed. We used the 2018 quarters (most recent available).
 
 ---
 
@@ -58,17 +62,38 @@ The `hod` (hour of day) column, aggregated across all zone pairs to produce a si
 | Open Government Data Platform | https://www.data.gov.in/ |
 | Bengaluru Urban district data (OGD) | https://www.data.gov.in/catalog/villagetown-wise-primary-census-abstract-2011-karnataka |
 
-### How to Download
-1. Go to https://censusindia.gov.in/census.website/data/census-tables
-2. Select **2011 Census**
-3. Under **Primary Census Abstract — Town/Village/Ward Level**
-4. Filter to **Karnataka → Bengaluru Urban**
-5. Download the H-series (household amenities) and A-series (population) Excel files
+### How to Download (population — what we actually used)
+The official censusindia.gov.in PCA tables are not available as clean machine-readable files for this purpose. We instead used a pre-extracted, directly-downloadable, public-domain mirror:
+
+1. Go to https://data.opencity.in/dataset/bengaluru-census-2011
+2. Download the **"Bengaluru Ward-wise Census Data 2011"** resource (CSV, ~16 KB, all 198 BBMP wards: Ward Num, Ward Name, Population, Male/Female, SC/ST, Assembly constituency)
+3. Save as `data/raw/census_wards_2011.csv`
+
+### How to Download (income/amenities — NOT used)
+The H-series household amenities tables (vehicle ownership, internet access) referenced in earlier drafts of this doc are **not available as clean, directly-downloadable data** — only as scanned/complex multi-sheet Excel workbooks per district that aren't reasonably parseable. We did not extract real income data. The `income` field in the simulator is a **hand-estimated affluence/commercial-activity proxy**, clearly labelled as an estimate in `index.html` and the dashboard's source note — not a Census-derived figure.
 
 ### What Was Extracted
-- Total population per ward → used to build `pop` index (normalised 0–1)
-- Household amenities (vehicle ownership, LPG use, internet) → used as `income` proxy index
-- The 12 zones in the simulator (Koramangala, Indiranagar, HSR Layout, etc.) are mapped to their corresponding Census wards by name
+- Total population per ward (real) → averaged across mapped ward(s), min-max normalised 0–1 → `pop` index
+- The 12 informal locality names used in the simulator (Koramangala, Indiranagar, HSR Layout, etc.) were mapped to specific BBMP ward numbers by hand. Full mapping and rationale:
+
+| Zone | Ward(s) used | Mapping basis |
+|------|-------------|----------------|
+| Koramangala | 151 (Koramangala) | exact match |
+| Indiranagar | 57 (C V Raman Nagar) | no ward literally named Indiranagar; same assembly constituency |
+| HSR Layout | 174 (HSR Layout) | exact match |
+| Whitefield | 83, 84, 149 (Kadugodi, Hagadur, Varthuru) | Whitefield spans multiple Mahadevapura wards, averaged |
+| Marathahalli | 86 (Marathahalli) | exact match |
+| Electronic City | 175, 190 (Bommanahalli, Mangammanapalya) | Electronic City itself is outside 2011 BBMP limits (KIADB/ELCITA-administered); nearest Hosur Road corridor wards used |
+| Jayanagar | 153, 169, 170, 171, 178, 179 | Jayanagar-named + core constituency wards, excluding J P Nagar |
+| JP Nagar | 177 (J P Nagar) | exact match |
+| Hebbal | 18, 19, 20, 21, 22, 33, 34, 46 | all wards in 158-HEBBAL constituency, averaged |
+| BTM Layout | 176 (BTM Layout) | exact match |
+| Yelahanka | 1, 2, 3, 4 | all wards in 150-YELAHANKA constituency, averaged |
+| Bannerghatta | 193 (Arakere) | Bannerghatta Road extends beyond BBMP limits; nearest ward used |
+
+Reproducible: `node scripts/build_zone_population.js` regenerates `data/processed/zone_population.json`, whose `popIndex` per zone is what's embedded in `index.html`'s `ZONES` array.
+
+**Honest finding:** using real population instead of guessed numbers reorders the zones. Koramangala — assumed highest in the original hand-typed version — is actually a small, commercially-oriented ward with comparatively low resident population; HSR Layout and Indiranagar's proxy ward are denser. Population density and "feels like a busy zone for home services" are not the same thing, which is itself a real limitation of using population as a demand proxy (see README's Limitations table).
 
 ---
 

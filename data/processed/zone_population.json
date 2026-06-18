@@ -1,0 +1,174 @@
+{
+  "source": "Census of India 2011, BBMP ward-level population (via data.opencity.in \"Bengaluru Ward-wise Census Data 2011\")",
+  "method": "avg population of mapped ward(s) per zone, min-max normalised 0-1 across the 12 zones",
+  "zones": {
+    "Koramangala": {
+      "wardNumbers": [
+        151
+      ],
+      "wardNames": [
+        "Koramangala"
+      ],
+      "note": "exact ward match",
+      "avgWardPopulation": 38316,
+      "popIndex": 0.277
+    },
+    "Indiranagar": {
+      "wardNumbers": [
+        57
+      ],
+      "wardNames": [
+        "C V Raman Nagar"
+      ],
+      "note": "no ward literally named Indiranagar; locality sits in C.V. Raman Nagar ward (57), same assembly constituency",
+      "avgWardPopulation": 58815,
+      "popIndex": 0.877
+    },
+    "HSR Layout": {
+      "wardNumbers": [
+        174
+      ],
+      "wardNames": [
+        "HSR Layout"
+      ],
+      "note": "exact ward match",
+      "avgWardPopulation": 63033,
+      "popIndex": 1
+    },
+    "Whitefield": {
+      "wardNumbers": [
+        83,
+        84,
+        149
+      ],
+      "wardNames": [
+        "Kadugodi",
+        "Hagadur",
+        "Varthuru"
+      ],
+      "note": "Whitefield spans multiple Mahadevapura wards (Kadugodi, Hagadur, Varthuru); averaged",
+      "avgWardPopulation": 49708,
+      "popIndex": 0.61
+    },
+    "Marathahalli": {
+      "wardNumbers": [
+        86
+      ],
+      "wardNames": [
+        "Marathahalli"
+      ],
+      "note": "exact ward match",
+      "avgWardPopulation": 39768,
+      "popIndex": 0.319
+    },
+    "Electronic City": {
+      "wardNumbers": [
+        175,
+        190
+      ],
+      "wardNames": [
+        "Bommanahalli",
+        "Mangammanapalya"
+      ],
+      "note": "approximation -- Electronic City itself is outside 2011 BBMP ward limits (KIADB/ELCITA administered); nearest Hosur Road corridor wards used",
+      "avgWardPopulation": 54738,
+      "popIndex": 0.757
+    },
+    "Jayanagar": {
+      "wardNumbers": [
+        153,
+        169,
+        170,
+        171,
+        178,
+        179
+      ],
+      "wardNames": [
+        "Jayanagar",
+        "Byrasandra",
+        "Jayanagar East",
+        "Gurappanapalya",
+        "Sarakki",
+        "Shakambari Nagar"
+      ],
+      "note": "Jayanagar-named + core 173-JAYANAGAR constituency wards, excluding the separately-zoned J P Nagar ward",
+      "avgWardPopulation": 35007,
+      "popIndex": 0.18
+    },
+    "JP Nagar": {
+      "wardNumbers": [
+        177
+      ],
+      "wardNames": [
+        "J P Nagar"
+      ],
+      "note": "exact ward match (J P Nagar)",
+      "avgWardPopulation": 28846,
+      "popIndex": 0
+    },
+    "Hebbal": {
+      "wardNumbers": [
+        18,
+        19,
+        20,
+        21,
+        22,
+        33,
+        34,
+        46
+      ],
+      "wardNames": [
+        "Radhakrishna Temple Ward",
+        "Sanjaya Nagar",
+        "Ganga Nagar",
+        "Hebbala",
+        "Vishwanath Nagenahalli",
+        "Manorayanapalya",
+        "Gangenahalli",
+        "Jayachamarajendra  Nagar"
+      ],
+      "note": "all wards in 158-HEBBAL assembly constituency, averaged",
+      "avgWardPopulation": 35346,
+      "popIndex": 0.19
+    },
+    "BTM Layout": {
+      "wardNumbers": [
+        176
+      ],
+      "wardNames": [
+        "BTM Layout"
+      ],
+      "note": "exact ward match",
+      "avgWardPopulation": 52250,
+      "popIndex": 0.685
+    },
+    "Yelahanka": {
+      "wardNumbers": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "wardNames": [
+        "Kempegowda Ward",
+        "Chowdeswari Ward",
+        "Atturu",
+        "Yelahanka Satellite Town"
+      ],
+      "note": "all wards in 150-YELAHANKA assembly constituency, averaged",
+      "avgWardPopulation": 42875,
+      "popIndex": 0.41
+    },
+    "Bannerghatta": {
+      "wardNumbers": [
+        193
+      ],
+      "wardNames": [
+        "Arakere"
+      ],
+      "note": "approximation -- Bannerghatta Road extends beyond BBMP limits; nearest ward (Arakere) used",
+      "avgWardPopulation": 58355,
+      "popIndex": 0.863
+    }
+  }
+}

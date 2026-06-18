@@ -14,7 +14,7 @@ The simulator is built as a fully interactive web dashboard that a PM, analyst, 
 
 ## Live Demo
 
-> Open `surge_simulator.html` in any modern browser — no server required.
+> Open `index.html` in any modern browser — no server required.
 
 ---
 
@@ -38,26 +38,27 @@ Urban Company operates a two-sided marketplace: customers book home services, an
 
 The simulator uses a **hybrid model**: real-world calibrated baselines with a synthetic live variance layer on top.
 
-#### Layer 1 — Temporal demand baseline (REAL)
-Hourly demand multipliers are calibrated to **Uber Movement Bangalore 2020** aggregate travel demand data, normalised to a 0–1 scale with peak at 1.0. This captures real urban mobility patterns: the morning ramp from 7–9 AM, the midday plateau, and the evening peak at 7–9 PM.
+#### Layer 1 — Temporal demand baseline (REAL, verified)
+Hourly demand multipliers are derived from **real Uber Movement Bangalore 2018 (Q1–Q4) HourlyAggregate** travel-time data — ~130k–148k ward-pair rows per hour, pooled across all four quarters and min-max normalised 0–1. `mean_travel_time` is used as a congestion/demand proxy (Uber Movement publishes travel times between wards, not trip counts, so this is a proxy, not a direct demand measurement). This captures real urban mobility patterns: the morning ramp, a midday dip, and the evening peak around 6–7 PM.
 
 ```
-Source: https://movement.uber.com/
-Data:   Bangalore wards, 2019–2020, Hourly Aggregate (Weekdays)
-Format: CSV — sourceid, dstid, hod, mean_travel_time
+Source: https://movement.uber.com/ (discontinued — live portal no longer serves data)
 Mirror: https://github.com/syedmisbah/Uber-movement-bangalore-dataset
+Data:   Bangalore wards, 2018 Q1–Q4, HourlyAggregate
+Format: CSV — sourceid, dstid, hod, mean_travel_time
+Built:  scripts/build_uber_hourly.js → data/processed/uber_hourly.json
 ```
 
-#### Layer 2 — Zone baseline demand index (REAL)
-Each of the 12 Bangalore zones is assigned a baseline demand weight using two proxies:
+#### Layer 2 — Zone baseline demand index (population REAL, income ESTIMATED)
+Each of the 12 Bangalore zones is assigned a baseline demand weight using two components:
 
-- **Population density index** — derived from Census of India 2011, Primary Census Abstract, ward-level data for Bengaluru Urban district. Koramangala, Indiranagar, and BTM Layout rank highest.
-- **Income proxy index** — derived from Census 2011 household amenities data (vehicle ownership, internet access as income proxies), cross-referenced with published UC booking density by neighbourhood.
+- **Population density index (REAL)** — derived from real Census of India 2011 BBMP ward-level population data. The 12 informal locality names used in the simulator were mapped to specific BBMP wards by hand; 6 have an exact ward-name match (Koramangala, HSR Layout, Marathahalli, JP Nagar, BTM Layout), the rest are averaged across the nearest matching ward(s) in that locality's assembly constituency. Indiranagar, Whitefield, Electronic City, and Bannerghatta have no exact ward match and are flagged approximations — see `DATASETS.md` for the full per-zone mapping and rationale. Using real population data changes the ranking versus a hand-guessed version: HSR Layout and Indiranagar's proxy ward turn out denser than Koramangala's own (small, commercially-oriented) ward.
+- **Income/affluence proxy index (ESTIMATED, not Census-derived)** — the Census H-series household amenities tables (vehicle ownership, internet access) are not available as clean machine-readable data, so this remains a hand-estimated proxy, clearly labelled as such in the code and on the dashboard. It is not real data and should not be cited as Census-sourced.
 
 ```
-Source: https://censusindia.gov.in/census.website/data/census-tables
-Data:   Primary Census Abstract — Town/Village/Ward Level, Karnataka
-Table:  H-series household amenities tables, Bengaluru Urban
+Source:  data.opencity.in "Bengaluru Ward-wise Census Data 2011" (Census of India 2011)
+Data:    198 BBMP wards — Ward Num, Ward Name, Population, Male/Female, SC/ST, Assembly constituency
+Built:   scripts/build_zone_population.js → data/processed/zone_population.json
 ```
 
 #### Layer 3 — Service category demand profiles (REAL, published research)
@@ -130,11 +131,16 @@ Conversion rate and partner acceptance rate move in **opposite directions** as s
 
 ```
 /
-├── surge_simulator.html      # Main interactive dashboard (standalone, no dependencies)
-├── README.md                 # This file
-├── DATASETS.md               # Full dataset links and access instructions
-└── assets/
-    └── (optional screenshots)
+├── index.html                  # Main interactive dashboard (standalone, embeds the derived data)
+├── README.md                   # This file
+├── DATASETS.md                 # Full dataset links, access instructions, and ward-mapping methodology
+├── CASE_STUDY.md                # Resume bullets + case study narrative
+├── data/
+│   ├── raw/                     # Downloaded source CSVs (gitignored — regenerate, don't commit)
+│   └── processed/                # uber_hourly.json, zone_population.json (committed, verifies index.html's arrays)
+└── scripts/
+    ├── build_uber_hourly.js      # Uber Movement CSVs → hourly demand curve
+    └── build_zone_population.js  # Census ward CSV → per-zone population index
 ```
 
 ---
@@ -142,12 +148,21 @@ Conversion rate and partner acceptance rate move in **opposite directions** as s
 ## How to Run
 
 ```bash
-# Option 1 — open directly in browser
-open surge_simulator.html
+# Open the dashboard directly — no server, no build step required
+open index.html
 
-# Option 2 — serve locally (avoids any CORS edge cases)
+# Or serve locally (avoids any CORS edge cases)
 python3 -m http.server 8080
-# then open http://localhost:8080/surge_simulator.html
+# then open http://localhost:8080/index.html
+```
+
+`UBER_HOURLY` and `ZONES` in `index.html` are pre-computed constants — running the dashboard needs nothing beyond a browser. The `scripts/` only matter if you want to re-derive those constants from fresh source data (requires Node.js):
+
+```bash
+# 1. Download the raw CSVs into data/raw/ (see DATASETS.md for exact URLs)
+# 2. Regenerate the derived JSON (then copy the printed arrays into index.html)
+node scripts/build_uber_hourly.js
+node scripts/build_zone_population.js
 ```
 
 No npm install, no build step, no API keys required.
@@ -159,7 +174,7 @@ No npm install, no build step, no API keys required.
 ### GitHub Pages
 1. Push this repo to GitHub
 2. Go to Settings → Pages → Deploy from branch → `main` → `/ (root)`
-3. Your dashboard will be live at `https://yourusername.github.io/repo-name/surge_simulator.html`
+3. Your dashboard will be live at `https://yourusername.github.io/repo-name/index.html`
 
 ### Netlify Drop
 1. Go to [netlify.com/drop](https://app.netlify.com/drop)
@@ -179,6 +194,9 @@ No npm install, no build step, no API keys required.
 | Limitation | What Would Fix It |
 |-----------|------------------|
 | Zone demand is city-level proxy, not actual UC booking data | Replace with UC's internal booking density API |
+| 4 of 12 zones (Indiranagar, Whitefield, Electronic City, Bannerghatta) have no exact Census ward match — population is approximated from the nearest ward(s) | Get official locality-to-ward boundary GeoJSON and aggregate by spatial overlap instead of name-matching |
+| Income/affluence weight is a hand-estimated proxy, not derived from Census data (H-series amenities tables aren't available as clean machine-readable data) | Source a real income/spend proxy (e.g. published UC category-mix-by-zone data, if ever released) |
+| Travel time (the only thing Uber Movement publishes) is used as a demand proxy, not actual trip/booking volume | Replace with a real trip-count or booking-density dataset if one becomes available |
 | Partner movement is probabilistic, not behavioural | Model with historical partner GPS traces |
 | No A/B variant (flat pricing vs surge) | Add control group toggle to simulate GMV impact |
 | Surge cap logic is hardcoded at 3x | Make configurable to test different elasticity assumptions |
