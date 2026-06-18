@@ -175,6 +175,18 @@ Published peak-hour data for service categories was used to shape the hourly dem
 
 ---
 
+## Marketplace mechanics (decision simulator) — modeled, not measured
+
+The decision simulator's request/partner lifecycle (accept-probability vs. surge curve,
+request expiry window, service duration, partner payout rate, relocation cost, base
+price ₹599) are designed model parameters, not sourced from any dataset — no public
+data on Urban Company's actual matching mechanics, commission structure, or partner
+behavior exists. These are functionally the same kind of assumption as the original
+surge-multiplier thresholds (also designed, not data-derived), now made explicit and
+labeled "modeled" directly in the dashboard UI rather than implied to be measured.
+
+---
+
 ## Attribution
 
 When citing this project, use:
