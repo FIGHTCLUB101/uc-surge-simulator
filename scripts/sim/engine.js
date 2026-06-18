@@ -103,3 +103,80 @@ export function matchAndOffer(state, policy, rng) {
 
   return { state: { ...state, requests, partners }, events };
 }
+
+export function completeJobs(state) {
+  const events = [];
+  const requests = state.requests.map(r => {
+    if (r.status !== 'accepted') return r;
+    const partner = state.partners.find(p => p.id === r.offeredToPartnerId);
+    if (partner && state.tick >= partner.busyUntilTick) {
+      events.push({ type: 'fulfilled', zoneIdx: r.zoneIdx, price: r.lockedPrice, surge: r.lockedPrice / 599 });
+      return { ...r, status: 'fulfilled' };
+    }
+    return r;
+  });
+  const partners = state.partners.map(p => {
+    if (p.status === 'busy' && state.tick >= p.busyUntilTick) {
+      return { ...p, status: 'idle', busyUntilTick: null };
+    }
+    return p;
+  });
+  return { state: { ...state, partners, requests }, events };
+}
+
+export function relocatePartners(state, policy, rng) {
+  const events = [];
+  const surges = state.zones.map((_, zi) => zoneSurge(state, zi, policy));
+  const maxSurge = Math.max(...surges);
+  const targetZone = surges.indexOf(maxSurge);
+  if (maxSurge < policy.relocationThreshold) {
+    return { state, events };
+  }
+  const partners = state.partners.map(p => {
+    if (p.status !== 'idle' || p.zoneIdx === targetZone) return p;
+    const fromSurge = surges[p.zoneIdx];
+    if (fromSurge >= maxSurge) return p;
+    if (rng() < policy.relocationStrength) {
+      const avgPrice = policy.basePrice * 1.5;
+      events.push({ type: 'relocated', cost: policy.relocationCostRate * avgPrice });
+      return { ...p, zoneIdx: targetZone };
+    }
+    return p;
+  });
+  return { state: { ...state, partners }, events };
+}
+
+export function tick(state, policy, svcKey, activeEventKey, rng, demandOverride) {
+  let events = [];
+  let s = state;
+
+  let step = spawnRequests(s, policy, svcKey, activeEventKey, rng, demandOverride);
+  s = step.state; events = events.concat(step.events);
+
+  step = expireStale(s, policy);
+  s = step.state; events = events.concat(step.events);
+
+  step = matchAndOffer(s, policy, rng);
+  s = step.state; events = events.concat(step.events);
+
+  step = completeJobs(s);
+  s = step.state; events = events.concat(step.events);
+
+  step = relocatePartners(s, policy, rng);
+  s = step.state; events = events.concat(step.events);
+
+  const requests = s.requests.filter(r =>
+    r.status === 'queued' || r.status === 'accepted' || (s.tick - r.createdAtTick) < 10
+  );
+
+  const busyPartners = s.partners.filter(p => p.status === 'busy').length;
+
+  let nextSimMin = s.simMin + 4;
+  if (nextSimMin >= 24 * 60) nextSimMin = 6 * 60;
+
+  return {
+    state: { ...s, requests, tick: s.tick + 1, simMin: nextSimMin },
+    events,
+    snapshot: { busyPartners, totalPartners: s.partners.length }
+  };
+}
