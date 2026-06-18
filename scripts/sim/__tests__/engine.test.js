@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createInitialState, zoneSurge, spawnRequests, expireStale } from '../engine.js';
+import { createInitialState, zoneSurge, spawnRequests, expireStale, matchAndOffer } from '../engine.js';
 import { createPolicy } from '../policy.js';
 import { createRng } from '../rng.js';
 import { resetEntityIds } from '../entities.js';
@@ -75,4 +75,63 @@ test('expireStale also expires requests that exhausted maxOffersPerRequest', () 
   ]};
   const { state: next } = expireStale(state, policy);
   assert.equal(next.requests[0].status, 'expired');
+});
+
+test('matchAndOffer offers a queued request to an idle partner and locks the price', () => {
+  resetEntityIds();
+  let state = createInitialState(ZONES, [1, 0]);
+  state = { ...state, requests: [
+    { id: 'r0', zoneIdx: 0, createdAtTick: 0, status: 'queued', offeredToPartnerId: null, lockedPrice: null, attempts: 0 }
+  ]};
+  const policy = createPolicy({ acceptBaseProb: 1, acceptSurgeBonus: 0 }); // always accepts
+  const rng = createRng(1);
+  const { state: next, events } = matchAndOffer(state, policy, rng);
+  assert.equal(next.requests[0].status, 'accepted');
+  assert.ok(next.requests[0].lockedPrice > 0);
+  assert.equal(next.requests[0].offeredToPartnerId, next.partners[0].id);
+  assert.equal(next.partners[0].status, 'busy');
+  assert.ok(events.some(e => e.type === 'offered'));
+  assert.ok(events.some(e => e.type === 'accepted'));
+});
+
+test('matchAndOffer re-offers to a second partner in the same tick after a rejection (multi-hop)', () => {
+  resetEntityIds();
+  let state = createInitialState(ZONES, [2, 0]); // 2 idle partners in zone 0
+  state = { ...state, requests: [
+    { id: 'r0', zoneIdx: 0, createdAtTick: 0, status: 'queued', offeredToPartnerId: null, lockedPrice: null, attempts: 0 }
+  ]};
+  const policy = createPolicy({ acceptBaseProb: 0.5, acceptSurgeBonus: 0, maxOffersPerRequest: 3 }); // first call rejects...
+  let callCount = 0;
+  const rng = () => { callCount += 1; return callCount === 1 ? 0.99 : 0.0; }; // reject first offer, accept second
+  const { state: next, events } = matchAndOffer(state, policy, rng);
+  assert.equal(next.requests[0].status, 'accepted');
+  assert.equal(next.requests[0].attempts, 2);
+  assert.equal(events.filter(e => e.type === 'offered').length, 2);
+  assert.equal(events.filter(e => e.type === 'rejected').length, 1);
+});
+
+test('matchAndOffer expires-by-attempts is left to expireStale, not matchAndOffer itself', () => {
+  resetEntityIds();
+  let state = createInitialState(ZONES, [1, 0]); // only 1 partner, will reject every time
+  state = { ...state, requests: [
+    { id: 'r0', zoneIdx: 0, createdAtTick: 0, status: 'queued', offeredToPartnerId: null, lockedPrice: null, attempts: 0 }
+  ]};
+  const policy = createPolicy({ acceptBaseProb: 0, acceptSurgeBonus: 0, maxOffersPerRequest: 2 });
+  const rng = () => 0.99; // always reject
+  const { state: next } = matchAndOffer(state, policy, rng);
+  assert.equal(next.requests[0].status, 'queued'); // still queued, attempts capped at maxOffersPerRequest
+  assert.equal(next.requests[0].attempts, 1); // only 1 idle partner existed, so only 1 attempt was possible
+});
+
+test('matchAndOffer does not touch requests with no idle partners available', () => {
+  resetEntityIds();
+  let state = createInitialState(ZONES, [0, 0]); // no partners anywhere
+  state = { ...state, requests: [
+    { id: 'r0', zoneIdx: 0, createdAtTick: 0, status: 'queued', offeredToPartnerId: null, lockedPrice: null, attempts: 0 }
+  ]};
+  const policy = createPolicy();
+  const rng = createRng(1);
+  const { state: next, events } = matchAndOffer(state, policy, rng);
+  assert.equal(next.requests[0].status, 'queued');
+  assert.equal(events.length, 0);
 });

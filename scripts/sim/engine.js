@@ -65,3 +65,41 @@ export function expireStale(state, policy) {
   });
   return { state: { ...state, requests }, events };
 }
+
+export function matchAndOffer(state, policy, rng) {
+  const events = [];
+  const requests = state.requests.map(r => ({ ...r }));
+  const partners = state.partners.map(p => ({ ...p }));
+
+  for (let zi = 0; zi < state.zones.length; zi++) {
+    const surge = zoneSurge(state, zi, policy);
+    const queued = requests
+      .filter(r => r.zoneIdx === zi && r.status === 'queued')
+      .sort((a, b) => a.createdAtTick - b.createdAtTick);
+
+    for (const req of queued) {
+      const tried = new Set();
+      while (req.status === 'queued' && req.attempts < policy.maxOffersPerRequest) {
+        const partner = partners.find(p => p.zoneIdx === zi && p.status === 'idle' && !tried.has(p.id));
+        if (!partner) break;
+        tried.add(partner.id);
+        req.attempts += 1;
+        if (req.lockedPrice == null) req.lockedPrice = policy.basePrice * surge;
+        events.push({ type: 'offered', zoneIdx: zi, surge });
+
+        const acceptProb = Math.min(0.97, policy.acceptBaseProb + policy.acceptSurgeBonus * (surge - 1));
+        if (rng() < acceptProb) {
+          req.status = 'accepted';
+          req.offeredToPartnerId = partner.id;
+          partner.status = 'busy';
+          partner.busyUntilTick = state.tick + policy.serviceDurationTicks;
+          events.push({ type: 'accepted', zoneIdx: zi, surge });
+        } else {
+          events.push({ type: 'rejected', zoneIdx: zi, surge });
+        }
+      }
+    }
+  }
+
+  return { state: { ...state, requests, partners }, events };
+}
