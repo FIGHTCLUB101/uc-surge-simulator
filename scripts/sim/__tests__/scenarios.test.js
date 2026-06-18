@@ -35,6 +35,8 @@ test('concert produces a demandOverride targeting its spike zone while active, n
 
 test('concert produces no override before it starts or after it ends', () => {
   const policy = createPolicy();
-  const before = applyScenario('concert', policy, 0, 0);
+  const before = applyScenario('concert', policy, 5, 10); // simTick 5 is before scenarioStartTick 10
   assert.equal(before.demandOverride, null);
+  const after = applyScenario('concert', policy, 10 + SCENARIOS.concert.durationTicks, 10);
+  assert.equal(after.demandOverride, null);
 });
