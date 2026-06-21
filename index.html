@@ -156,6 +156,32 @@
   .ml { font-size: 10px; color: var(--text2); margin-bottom: 2px; }
   .mv { font-size: 18px; font-weight: 600; font-family: 'DM Mono', monospace; color: var(--text); }
 
+  .spotlight-section { margin-bottom: 10px; }
+  .spotlight-card {
+    background: var(--surface2); border-radius: var(--radius);
+    padding: 12px 14px; border: 1px solid var(--border);
+    margin-bottom: 6px;
+  }
+  .spotlight-card .ml { font-size: 10px; color: var(--text2); margin-bottom: 4px; }
+  .spotlight-card .mv { font-size: 26px; font-weight: 600; font-family: 'DM Mono', monospace; color: var(--text); }
+  @keyframes pulse-glow {
+    0%   { box-shadow: 0 0 0 0 rgba(0,200,150,0); }
+    30%  { box-shadow: 0 0 0 6px rgba(0,200,150,0.25); transform: scale(1.02); }
+    100% { box-shadow: 0 0 0 0 rgba(0,200,150,0); transform: scale(1); }
+  }
+  .spotlight-card.pulse { animation: pulse-glow 0.4s ease-out; }
+
+  .sec-toggle {
+    font-size: 11px; color: var(--text2); background: none;
+    border: none; cursor: pointer; padding: 4px 0; margin-bottom: 6px;
+    display: flex; align-items: center; gap: 4px; font-family: 'DM Sans', sans-serif;
+  }
+  .sec-toggle:hover { color: var(--text); }
+  .sec-toggle .chevron { display: inline-block; transition: transform 0.15s ease; }
+  .sec-toggle.open .chevron { transform: rotate(180deg); }
+  .secondary-section { display: none; }
+  .secondary-section.open { display: block; }
+
   .compare-card { background: var(--surface2); border-radius: var(--radius); padding: 10px 13px; border: 1px solid var(--border); margin-top: 8px; }
   .drow {
     display: flex; justify-content: space-between;
@@ -257,14 +283,32 @@
       </div>
       <div class="zone-grid" id="ctrl-cityGrid"></div>
       <div class="sec-label">Market metrics</div>
-      <div class="mcard"><div class="ml">Liquidity</div><div class="mv" id="ctrl-m-liq">—</div></div>
-      <div class="mcard"><div class="ml">Conversion (surge zones)</div><div class="mv" id="ctrl-m-conv">—</div></div>
-      <div class="mcard"><div class="ml">Partner acceptance (surge zones)</div><div class="mv" id="ctrl-m-acc">—</div></div>
-      <div class="mcard"><div class="ml">Offer-to-booking ratio</div><div class="mv" id="ctrl-m-otb">—</div></div>
-      <div class="mcard"><div class="ml">GMV (window) <span class="modeled-tag">modeled price</span></div><div class="mv" id="ctrl-m-gmv">—</div></div>
-      <div class="mcard"><div class="ml">Partner earnings <span class="modeled-tag">modeled</span></div><div class="mv" id="ctrl-m-earn">—</div></div>
-      <div class="mcard"><div class="ml">Driver utilization</div><div class="mv" id="ctrl-m-util">—</div></div>
-      <div class="mcard"><div class="ml">Unfulfilled demand revenue loss</div><div class="mv" id="ctrl-m-loss">—</div></div>
+
+      <div class="spotlight-section">
+        <div class="spotlight-card mcard" id="ctrl-spot-liq">
+          <div class="ml">Fulfillment rate — % of requests matched</div>
+          <div class="mv" id="ctrl-m-liq">—</div>
+        </div>
+        <div class="spotlight-card mcard" id="ctrl-spot-gmv">
+          <div class="ml">Revenue (5 min)</div>
+          <div class="mv" id="ctrl-m-gmv">—</div>
+        </div>
+        <div class="spotlight-card mcard" id="ctrl-spot-earn">
+          <div class="ml">Partner earnings (5 min)</div>
+          <div class="mv" id="ctrl-m-earn">—</div>
+        </div>
+      </div>
+
+      <button class="sec-toggle" id="ctrl-sec-toggle">
+        <span class="chevron">▾</span> More metrics
+      </button>
+      <div class="secondary-section" id="ctrl-secondary">
+        <div class="mcard"><div class="ml">Customer conversion in surge zones</div><div class="mv" id="ctrl-m-conv">—</div></div>
+        <div class="mcard"><div class="ml">Partner acceptance in surge zones</div><div class="mv" id="ctrl-m-acc">—</div></div>
+        <div class="mcard"><div class="ml">Offers per booking</div><div class="mv" id="ctrl-m-otb">—</div></div>
+        <div class="mcard"><div class="ml">Partner utilization</div><div class="mv" id="ctrl-m-util">—</div></div>
+        <div class="mcard"><div class="ml">Lost revenue (unfulfilled)</div><div class="mv" id="ctrl-m-loss">—</div></div>
+      </div>
     </div>
 
     <div class="lane-panel">
@@ -277,14 +321,32 @@
       </div>
       <div class="zone-grid" id="treat-cityGrid"></div>
       <div class="sec-label">Market metrics</div>
-      <div class="mcard"><div class="ml">Liquidity</div><div class="mv" id="treat-m-liq">—</div></div>
-      <div class="mcard"><div class="ml">Conversion (surge zones)</div><div class="mv" id="treat-m-conv">—</div></div>
-      <div class="mcard"><div class="ml">Partner acceptance (surge zones)</div><div class="mv" id="treat-m-acc">—</div></div>
-      <div class="mcard"><div class="ml">Offer-to-booking ratio</div><div class="mv" id="treat-m-otb">—</div></div>
-      <div class="mcard"><div class="ml">GMV (window) <span class="modeled-tag">modeled price</span></div><div class="mv" id="treat-m-gmv">—</div></div>
-      <div class="mcard"><div class="ml">Partner earnings <span class="modeled-tag">modeled</span></div><div class="mv" id="treat-m-earn">—</div></div>
-      <div class="mcard"><div class="ml">Driver utilization</div><div class="mv" id="treat-m-util">—</div></div>
-      <div class="mcard"><div class="ml">Unfulfilled demand revenue loss</div><div class="mv" id="treat-m-loss">—</div></div>
+
+      <div class="spotlight-section">
+        <div class="spotlight-card mcard" id="treat-spot-liq">
+          <div class="ml">Fulfillment rate — % of requests matched</div>
+          <div class="mv" id="treat-m-liq">—</div>
+        </div>
+        <div class="spotlight-card mcard" id="treat-spot-gmv">
+          <div class="ml">Revenue (5 min)</div>
+          <div class="mv" id="treat-m-gmv">—</div>
+        </div>
+        <div class="spotlight-card mcard" id="treat-spot-earn">
+          <div class="ml">Partner earnings (5 min)</div>
+          <div class="mv" id="treat-m-earn">—</div>
+        </div>
+      </div>
+
+      <button class="sec-toggle" id="treat-sec-toggle">
+        <span class="chevron">▾</span> More metrics
+      </button>
+      <div class="secondary-section" id="treat-secondary">
+        <div class="mcard"><div class="ml">Customer conversion in surge zones</div><div class="mv" id="treat-m-conv">—</div></div>
+        <div class="mcard"><div class="ml">Partner acceptance in surge zones</div><div class="mv" id="treat-m-acc">—</div></div>
+        <div class="mcard"><div class="ml">Offers per booking</div><div class="mv" id="treat-m-otb">—</div></div>
+        <div class="mcard"><div class="ml">Partner utilization</div><div class="mv" id="treat-m-util">—</div></div>
+        <div class="mcard"><div class="ml">Lost revenue (unfulfilled)</div><div class="mv" id="treat-m-loss">—</div></div>
+      </div>
     </div>
 
   </div>
