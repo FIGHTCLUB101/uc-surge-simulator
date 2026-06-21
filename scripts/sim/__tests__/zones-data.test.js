@@ -23,10 +23,10 @@ test('baseDemandWeight blends pop and income 70/30', () => {
 });
 
 test('getHourMultiplier interpolates between hours', () => {
-  const atHour9 = getHourMultiplier(9 * 60, 'all');
-  const atHour9And30 = getHourMultiplier(9 * 60 + 30, 'all');
-  assert.equal(atHour9, SVC_PROFILES.all[9]);
-  assert.notEqual(atHour9And30, atHour9);
+  const atHour8 = getHourMultiplier(8 * 60, 'all');
+  const atHour8And30 = getHourMultiplier(8 * 60 + 30, 'all');
+  assert.equal(atHour8, SVC_PROFILES.all[8]);
+  assert.notEqual(atHour8And30, atHour8);
 });
 
 test('computeDemandIndex is deterministic for a fixed rng and stays in [0.05, 1]', () => {
