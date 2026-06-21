@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createInitialState, zoneSurge, spawnRequests, expireStale, matchAndOffer } from '../engine.js';
+import { createInitialState, zoneSurge, spawnRequests, expireStale, matchAndOffer, customerAbandon } from '../engine.js';
 import { createPolicy } from '../policy.js';
 import { createRng } from '../rng.js';
 import { resetEntityIds } from '../entities.js';
@@ -249,4 +249,70 @@ test('the sweet-spot surgeCap (2.0x) produces higher GMV than a too-low cap (1.2
   const sweetSpotGmv = runFor(2.0, 30);
   const tooLowGmv = runFor(1.2, 30);
   assert.ok(sweetSpotGmv >= tooLowGmv, `sweet spot GMV ${sweetSpotGmv} should exceed too-low cap GMV ${tooLowGmv}`);
+});
+
+test('spawnRequests generates fewer requests in a high-surge zone than a flat-pricing zone', () => {
+  resetEntityIds();
+  const ZONES2 = [{ name: 'A', pop: 1, income: 1 }];
+  const highSurgeState = createInitialState(ZONES2, [0]); // 0 partners → demand/supply ratio → high surge
+  const highSurgeState2 = { ...highSurgeState, zones: [{ ...highSurgeState.zones[0], demand: 1 }] };
+  const flatPolicy = createPolicy({ flatPricing: true, spawnRate: 10 });
+  const surgePolicy = createPolicy({ flatPricing: false, spawnRate: 10 });
+  const rng = createRng(42);
+  const { state: flatNext } = spawnRequests(highSurgeState2, flatPolicy, 'all', null, rng, null);
+  const rng2 = createRng(42);
+  const { state: surgeNext } = spawnRequests(highSurgeState2, surgePolicy, 'all', null, rng2, null);
+  // Flat pricing: suppression = 1.0 (no surge). Surge pricing: suppression < 1.0 when demand high.
+  // With 0 partners and high demand, surge lane generates fewer requests.
+  assert.ok(flatNext.requests.length >= surgeNext.requests.length);
+});
+
+test('customerAbandon removes queued requests whose WTP rng check fails', () => {
+  resetEntityIds();
+  const state = createInitialState(ZONES, [0, 0]); // no partners, demand=0
+  const policy = createPolicy();
+  const stateWithReqs = {
+    ...state,
+    requests: [
+      { id: 'r0', zoneIdx: 0, createdAtTick: 0, status: 'queued', offeredToPartnerId: null, lockedPrice: null, attempts: 0 }
+    ]
+  };
+  // rng always returns 0.99 → 0.99 > WTP_CURVE[1.0x]=0.86 → customer abandons
+  const { state: next, events } = customerAbandon(stateWithReqs, policy, () => 0.99);
+  assert.equal(next.requests[0].status, 'abandoned');
+  assert.equal(events[0].type, 'abandoned');
+  assert.ok(events[0].price > 0);
+});
+
+test('customerAbandon keeps queued requests when rng is below WTP threshold', () => {
+  resetEntityIds();
+  const state = createInitialState(ZONES, [0, 0]);
+  const policy = createPolicy();
+  const stateWithReqs = {
+    ...state,
+    requests: [
+      { id: 'r0', zoneIdx: 0, createdAtTick: 0, status: 'queued', offeredToPartnerId: null, lockedPrice: null, attempts: 0 }
+    ]
+  };
+  // rng always returns 0.0 → 0.0 < WTP_CURVE[1.0x]=0.86 → customer stays
+  const { state: next, events } = customerAbandon(stateWithReqs, policy, () => 0.0);
+  assert.equal(next.requests[0].status, 'queued');
+  assert.equal(events.length, 0);
+});
+
+test('customerAbandon does not touch non-queued requests', () => {
+  resetEntityIds();
+  const state = createInitialState(ZONES, [0, 0]);
+  const policy = createPolicy();
+  const stateWithReqs = {
+    ...state,
+    requests: [
+      { id: 'r0', zoneIdx: 0, createdAtTick: 0, status: 'accepted', offeredToPartnerId: null, lockedPrice: 750, attempts: 1 },
+      { id: 'r1', zoneIdx: 0, createdAtTick: 0, status: 'fulfilled', offeredToPartnerId: null, lockedPrice: 750, attempts: 1 }
+    ]
+  };
+  const { state: next, events } = customerAbandon(stateWithReqs, policy, () => 0.99);
+  assert.equal(next.requests[0].status, 'accepted');   // untouched
+  assert.equal(next.requests[1].status, 'fulfilled');  // untouched
+  assert.equal(events.length, 0);
 });

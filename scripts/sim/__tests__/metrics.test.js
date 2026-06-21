@@ -25,6 +25,16 @@ test('liquidity defaults to 1 when no fulfilled or expired events exist yet', ()
   assert.equal(m.liquidity, 1);
 });
 
+test('conversion is null when no surge-zone events exist (e.g. flat pricing lane)', () => {
+  const t = createMetricsTracker();
+  recordTick(t, tickOf([
+    { type: 'fulfilled', zoneIdx: 0, price: 599, surge: 1.0 },
+    { type: 'expired',   zoneIdx: 0, price: 599, surge: 1.0 }
+  ]));
+  const m = computeMetrics(t, createPolicy());
+  assert.equal(m.conversion, null);
+});
+
 test('conversion only counts requests created/expired while surge was above 1.5', () => {
   const t = createMetricsTracker();
   recordTick(t, tickOf([
@@ -109,4 +119,36 @@ test('recordTick keeps only the most recent 30 ticks', () => {
   }
   const m = computeMetrics(t, createPolicy());
   assert.equal(m.gmv, 30);
+});
+
+test('liquidity counts abandoned requests as unfulfilled (denominator includes abandoned)', () => {
+  const t = createMetricsTracker();
+  recordTick(t, tickOf([
+    { type: 'fulfilled', zoneIdx: 0, price: 750, surge: 1.0 },
+    { type: 'abandoned', zoneIdx: 0, price: 750, surge: 2.0 },
+    { type: 'expired',   zoneIdx: 0, price: 750, surge: 1.0 }
+  ]));
+  const m = computeMetrics(t, createPolicy());
+  assert.equal(m.liquidity, 1 / 3);
+});
+
+test('conversion denominator includes surge-zone abandoned requests', () => {
+  const t = createMetricsTracker();
+  recordTick(t, tickOf([
+    { type: 'fulfilled', zoneIdx: 0, price: 900, surge: 1.8 },
+    { type: 'abandoned', zoneIdx: 0, price: 900, surge: 1.8 },
+    { type: 'expired',   zoneIdx: 0, price: 900, surge: 1.8 }
+  ]));
+  const m = computeMetrics(t, createPolicy());
+  assert.equal(m.conversion, 1 / 3);
+});
+
+test('revenueLoss includes abandoned request prices', () => {
+  const t = createMetricsTracker();
+  recordTick(t, tickOf([
+    { type: 'expired',   zoneIdx: 0, price: 750, surge: 1.0 },
+    { type: 'abandoned', zoneIdx: 0, price: 900, surge: 2.0 }
+  ]));
+  const m = computeMetrics(t, createPolicy());
+  assert.equal(m.revenueLoss, 1650);
 });

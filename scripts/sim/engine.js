@@ -9,6 +9,16 @@ const ACCEPTANCE_CURVE = [
   [1.8, 0.78], [2.2, 0.88], [3.0, 0.92]
 ];
 
+const WTP_CURVE = [
+  [1.0, 0.86], [1.2, 0.78], [1.5, 0.68],
+  [1.8, 0.57], [2.0, 0.48], [2.5, 0.34], [3.0, 0.22]
+];
+
+const DEMAND_SUPPRESSION_CURVE = [
+  [1.0, 1.00], [1.2, 0.97], [1.5, 0.92],
+  [1.8, 0.85], [2.0, 0.78], [2.5, 0.65], [3.0, 0.50]
+];
+
 export function lerpCurve(curve, x) {
   if (x <= curve[0][0]) return curve[0][1];
   if (x >= curve[curve.length - 1][0]) return curve[curve.length - 1][1];
@@ -46,7 +56,9 @@ export function spawnRequests(state, policy, svcKey, activeEventKey, rng, demand
     if (demandOverride && demandOverride.zoneIdx === zi) {
       demand = Math.min(1.0, demand + demandOverride.boost);
     }
-    const count = Math.round(demand * policy.spawnRate);
+    const surge = zoneSurge(state, zi, policy);
+    const suppression = lerpCurve(DEMAND_SUPPRESSION_CURVE, surge);
+    const count = Math.round(demand * policy.spawnRate * suppression);
     for (let k = 0; k < count; k++) {
       newRequests.push({
         id: `r${state.tick}_${zi}_${k}`,
@@ -64,6 +76,21 @@ export function spawnRequests(state, policy, svcKey, activeEventKey, rng, demand
     state: { ...state, zones: newZones, requests: [...state.requests, ...newRequests] },
     events: newRequests.map(r => ({ type: 'spawned', zoneIdx: r.zoneIdx }))
   };
+}
+
+export function customerAbandon(state, policy, rng) {
+  const events = [];
+  const requests = state.requests.map(r => {
+    if (r.status !== 'queued') return r;
+    const surge = zoneSurge(state, r.zoneIdx, policy);
+    if (rng() > lerpCurve(WTP_CURVE, surge)) {
+      const price = r.lockedPrice ?? policy.basePrice * surge;
+      events.push({ type: 'abandoned', zoneIdx: r.zoneIdx, price, surge });
+      return { ...r, status: 'abandoned' };
+    }
+    return r;
+  });
+  return { state: { ...state, requests }, events };
 }
 
 export function expireStale(state, policy) {
@@ -168,6 +195,9 @@ export function tick(state, policy, svcKey, activeEventKey, demandRng, decisionR
   let s = state;
 
   let step = spawnRequests(s, policy, svcKey, activeEventKey, demandRng, demandOverride);
+  s = step.state; events = events.concat(step.events);
+
+  step = customerAbandon(s, policy, decisionRng);
   s = step.state; events = events.concat(step.events);
 
   step = expireStale(s, policy);

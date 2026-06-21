@@ -20,16 +20,18 @@ export function computeMetrics(tracker, policy) {
   const offered = events.filter(e => e.type === 'offered');
   const accepted = events.filter(e => e.type === 'accepted');
   const relocated = events.filter(e => e.type === 'relocated');
+  const abandoned = events.filter(e => e.type === 'abandoned');
 
-  const liquidity = (fulfilled.length + expired.length) === 0
+  const liquidity = (fulfilled.length + expired.length + abandoned.length) === 0
     ? 1
-    : fulfilled.length / (fulfilled.length + expired.length);
+    : fulfilled.length / (fulfilled.length + expired.length + abandoned.length);
 
   const surgeFulfilled = fulfilled.filter(e => e.surge > 1.5).length;
   const surgeExpired = expired.filter(e => e.surge > 1.5).length;
-  const conversion = (surgeFulfilled + surgeExpired) === 0
-    ? 1
-    : surgeFulfilled / (surgeFulfilled + surgeExpired);
+  const surgeAbandoned = abandoned.filter(e => e.surge > 1.5).length;
+  const conversion = (surgeFulfilled + surgeExpired + surgeAbandoned) === 0
+    ? null
+    : surgeFulfilled / (surgeFulfilled + surgeExpired + surgeAbandoned);
 
   const surgeOffered = offered.filter(e => e.surge > 1.5).length;
   const surgeAccepted = accepted.filter(e => e.surge > 1.5).length;
@@ -47,7 +49,8 @@ export function computeMetrics(tracker, policy) {
   const totalBusy = tracker.buffer.reduce((a, b) => a + b.snapshot.busyPartners, 0);
   const driverUtilization = totalActive === 0 ? 0 : totalBusy / totalActive;
 
-  const revenueLoss = expired.reduce((sum, e) => sum + e.price, 0);
+  const revenueLoss = expired.reduce((sum, e) => sum + e.price, 0)
+                  + abandoned.reduce((sum, e) => sum + e.price, 0);
 
   const distribution = { '1.0x': 0, '1.2x': 0, '1.5x': 0, '1.8x': 0, '2.2x+': 0 };
   for (const e of accepted) {
