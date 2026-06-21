@@ -184,6 +184,100 @@ document.getElementById('snapshotBtn').addEventListener('click', () => {
   `;
 });
 
+function pulseElement(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.classList.remove('pulse');
+  void el.offsetWidth; // force reflow to restart animation
+  el.classList.add('pulse');
+}
+
+function showReset() {
+  document.getElementById('pReset').hidden = false;
+}
+
+function resetPrompts() {
+  // Clear heatwave event
+  activeEventKey = null;
+  document.querySelectorAll('.ebtn[data-event]').forEach(b => b.classList.remove('on'));
+
+  // Reset treatment surge cap to default
+  const capSlider = document.getElementById('treat-surgeCap');
+  const capVal = document.getElementById('treat-cap-val');
+  capSlider.value = '2.0';
+  capVal.textContent = '2.0x';
+  lanes.treatment.policy = { ...lanes.treatment.policy, surgeCap: 2.0 };
+
+  // Collapse treatment secondary if open
+  const sec = document.getElementById('treat-secondary');
+  const toggle = document.getElementById('treat-sec-toggle');
+  sec.classList.remove('open');
+  toggle.classList.remove('open');
+
+  // Reset p3 chip text
+  document.getElementById('p3').textContent = '→ Run 30 seconds · Snapshot to compare GMV vs fulfillment';
+  document.getElementById('p3').disabled = false;
+
+  document.getElementById('pReset').hidden = true;
+}
+
+document.getElementById('p1').addEventListener('click', () => {
+  activeEventKey = 'heat';
+  document.querySelectorAll('.ebtn[data-event]').forEach(b => b.classList.remove('on'));
+  const heatBtn = document.querySelector('.ebtn[data-event="heat"]');
+  if (heatBtn) heatBtn.classList.add('on');
+  playing = true;
+  document.getElementById('ppBtn').textContent = '⏸ Pause';
+  pulseElement('ctrl-spot-liq');
+  pulseElement('treat-spot-liq');
+  showReset();
+});
+
+document.getElementById('p2').addEventListener('click', () => {
+  const capSlider = document.getElementById('treat-surgeCap');
+  const capVal = document.getElementById('treat-cap-val');
+  capSlider.value = '2.0';
+  capVal.textContent = '2.0x';
+  lanes.treatment.policy = { ...lanes.treatment.policy, surgeCap: 2.0 };
+
+  // Auto-expand treatment secondary to reveal conversion metric
+  const sec = document.getElementById('treat-secondary');
+  const toggle = document.getElementById('treat-sec-toggle');
+  sec.classList.add('open');
+  toggle.classList.add('open');
+
+  showReset();
+});
+
+document.getElementById('p3').addEventListener('click', () => {
+  playing = true;
+  speed = 2;
+  document.getElementById('ppBtn').textContent = '⏸ Pause';
+  document.getElementById('speedRange').value = '2';
+  document.getElementById('spdLbl').textContent = '2x';
+
+  let remaining = 30;
+  const p3 = document.getElementById('p3');
+  p3.disabled = true;
+  p3.classList.add('running');
+
+  const countdown = setInterval(() => {
+    remaining -= 1;
+    p3.textContent = `Comparing… ${remaining}s`;
+    if (remaining <= 0) {
+      clearInterval(countdown);
+      document.getElementById('snapshotBtn').click();
+      document.getElementById('compareCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      p3.textContent = '→ Run 30 seconds · Snapshot to compare GMV vs fulfillment';
+      p3.disabled = false;
+      p3.classList.remove('running');
+      showReset();
+    }
+  }, 1000);
+});
+
+document.getElementById('pReset').addEventListener('click', resetPrompts);
+
 renderClock();
 renderLane(lanes.control);
 renderLane(lanes.treatment);
