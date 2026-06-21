@@ -32,6 +32,7 @@ let activeScenario = null;
 let scenarioStartTick = 0;
 let playing = true;
 let speed = 2;
+let p3CountdownId = null;
 
 function stepLane(lane) {
   let policy = lane.policy;
@@ -197,6 +198,9 @@ function showReset() {
 }
 
 function resetPrompts() {
+  // Clear p3 countdown if running
+  if (p3CountdownId) { clearInterval(p3CountdownId); p3CountdownId = null; }
+
   // Clear heatwave event
   activeEventKey = null;
   document.querySelectorAll('.ebtn[data-event]').forEach(b => b.classList.remove('on'));
@@ -261,11 +265,12 @@ document.getElementById('p3').addEventListener('click', () => {
   p3.disabled = true;
   p3.classList.add('running');
 
-  const countdown = setInterval(() => {
+  p3CountdownId = setInterval(() => {
     remaining -= 1;
     p3.textContent = `Comparing… ${remaining}s`;
     if (remaining <= 0) {
-      clearInterval(countdown);
+      clearInterval(p3CountdownId);
+      p3CountdownId = null;
       document.getElementById('snapshotBtn').click();
       document.getElementById('compareCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       p3.textContent = '→ Run 30 seconds · Snapshot to compare GMV vs fulfillment';
