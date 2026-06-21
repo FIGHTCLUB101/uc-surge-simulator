@@ -171,18 +171,73 @@ document.querySelectorAll('.ebtn[data-event]').forEach(btn => {
   });
 });
 
+function pct(a, b) {
+  if (b === 0) return 'n/a';
+  const delta = ((a - b) / Math.abs(b)) * 100;
+  return (delta >= 0 ? '+' : '') + Math.round(delta) + '%';
+}
+function fmtPct(v) { return v === null ? 'N/A' : Math.round(v * 100) + '%'; }
+function fmtRupee(v) { return '₹' + Math.round(v).toLocaleString('en-IN'); }
+
+function surgeExposure(metrics) {
+  const d = metrics.distribution;
+  const total = Object.values(d).reduce((a, b) => a + b, 0);
+  return total === 0 ? 0 : (d['2.2x+'] || 0) / total;
+}
+
+function recommendationFor(cGmv, tGmv, cLiq, tLiq, cEarn, tEarn, cExp, tExp) {
+  const gmvUp = tGmv > cGmv * 1.10;
+  const liqUp = tLiq > cLiq;
+  const liqDown = tLiq < cLiq * 0.95;
+  const earnUp = tEarn > cEarn;
+  const expUp = tExp > cExp * 1.30;
+  const noSignal = Math.abs(tGmv - cGmv) / Math.max(cGmv, 1) < 0.05
+                && Math.abs(tLiq - cLiq) < 0.05;
+
+  if (noSignal) return 'No significant difference at this setting. Increase scenario intensity or widen the policy gap between lanes to see differentiation.';
+  if (gmvUp && liqUp && earnUp && !expUp) return 'Treatment wins cleanly — deploy surge pricing to all high-demand zones.';
+  if (gmvUp && liqDown) return 'Revenue up but fulfillment suffers. Deploy to high-income zones only; add a customer-facing price timer to preserve conversion intent.';
+  if (expUp && !liqUp) return 'Surge cap too aggressive — customer trust at risk. Reduce max multiplier to 1.8x and re-test.';
+  return 'Mixed results — Treatment improves revenue but watch fulfillment. Start deployment at 1.5x cap and step up gradually.';
+}
+
+function deltaClass(pctStr) {
+  if (pctStr === 'n/a') return '';
+  const n = parseInt(pctStr);
+  return n > 0 ? 'up' : n < 0 ? 'down' : '';
+}
+
+function generateVerdict(c, t) {
+  const cExp = surgeExposure(c);
+  const tExp = surgeExposure(t);
+  const gmvD = pct(t.gmv, c.gmv);
+  const liqD = pct(t.liquidity, c.liquidity);
+  const earnD = pct(t.partnerEarnings, c.partnerEarnings);
+  const expD  = pct(tExp, cExp);
+  const rec = recommendationFor(c.gmv, t.gmv, c.liquidity, t.liquidity, c.partnerEarnings, t.partnerEarnings, cExp, tExp);
+
+  return `
+    <div class="verdict-header">Policy Verdict — Treatment vs Control</div>
+    <div class="verdict-delta-row"><span class="vdk">GMV</span><span class="vdv ${deltaClass(gmvD)}">${gmvD}</span></div>
+    <div class="verdict-delta-row"><span class="vdk">Fulfillment rate</span><span class="vdv ${deltaClass(liqD)}">${liqD}</span></div>
+    <div class="verdict-delta-row"><span class="vdk">Partner earnings</span><span class="vdv ${deltaClass(earnD)}">${earnD}</span></div>
+    <div class="verdict-delta-row"><span class="vdk">Surge exposure (>2.2x)</span><span class="vdv ${deltaClass(expD)} ${parseInt(expD) > 30 ? 'warn' : ''}">${expD}</span></div>
+    <div class="verdict-rec">${rec}</div>
+    <details class="verdict-details">
+      <summary>Raw metrics ▾</summary>
+      <div class="drow"><span class="dk">GMV</span><span class="dv">Control ${fmtRupee(c.gmv)} · Treatment ${fmtRupee(t.gmv)}</span></div>
+      <div class="drow"><span class="dk">Fulfillment</span><span class="dv">${fmtPct(c.liquidity)} · ${fmtPct(t.liquidity)}</span></div>
+      <div class="drow"><span class="dk">Conversion (surge zones)</span><span class="dv">${fmtPct(c.conversion)} · ${fmtPct(t.conversion)}</span></div>
+      <div class="drow"><span class="dk">Partner acceptance</span><span class="dv">${fmtPct(c.partnerAcceptance)} · ${fmtPct(t.partnerAcceptance)}</span></div>
+      <div class="drow"><span class="dk">Partner earnings</span><span class="dv">${fmtRupee(c.partnerEarnings)} · ${fmtRupee(t.partnerEarnings)}</span></div>
+    </details>
+  `;
+}
+
 document.getElementById('snapshotBtn').addEventListener('click', () => {
   const c = computeMetrics(lanes.control.metrics, lanes.control.policy);
   const t = computeMetrics(lanes.treatment.metrics, lanes.treatment.policy);
-  const pct = (a, b) => (b === 0 ? 'n/a' : (((a - b) / Math.abs(b)) * 100).toFixed(0) + '%');
-  const fmtPct = v => v === null ? 'N/A' : Math.round(v * 100) + '%';
-  document.getElementById('compareCard').innerHTML = `
-    <div class="drow"><span class="dk">GMV</span><span class="dv">Control ₹${Math.round(c.gmv)} vs Treatment ₹${Math.round(t.gmv)} (${pct(t.gmv, c.gmv)})</span></div>
-    <div class="drow"><span class="dk">Liquidity</span><span class="dv">${fmtPct(c.liquidity)} vs ${fmtPct(t.liquidity)}</span></div>
-    <div class="drow"><span class="dk">Conversion (surge zones)</span><span class="dv">${fmtPct(c.conversion)} vs ${fmtPct(t.conversion)}</span></div>
-    <div class="drow"><span class="dk">Partner acceptance</span><span class="dv">${fmtPct(c.partnerAcceptance)} vs ${fmtPct(t.partnerAcceptance)}</span></div>
-    <div class="drow"><span class="dk">Partner earnings (modeled)</span><span class="dv">₹${Math.round(c.partnerEarnings)} vs ₹${Math.round(t.partnerEarnings)}</span></div>
-  `;
+  document.getElementById('compareCard').innerHTML = generateVerdict(c, t);
 });
 
 function pulseElement(id) {
