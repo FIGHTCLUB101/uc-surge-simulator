@@ -14,7 +14,8 @@ function makeLane(prefix, policyOverrides) {
     prefix,
     policy: createPolicy(policyOverrides),
     state: createInitialState(ZONES, PARTNERS_PER_ZONE),
-    rng: createRng(42),
+    demandRng: createRng(42),
+    decisionRng: createRng(42),
     metrics: createMetricsTracker(),
     selected: null
   };
@@ -44,7 +45,7 @@ function stepLane(lane) {
     demandOverride = applied.demandOverride;
   }
 
-  const result = tick(lane.state, policy, activeSvc, eventKey, lane.rng, demandOverride);
+  const result = tick(lane.state, policy, activeSvc, eventKey, lane.demandRng, lane.decisionRng, demandOverride);
   lane.state = result.state;
   recordTick(lane.metrics, { events: result.events, snapshot: result.snapshot });
 }
@@ -92,21 +93,60 @@ document.getElementById('scenarioSelect').addEventListener('change', e => {
 });
 
 function bindPolicyControls(prefix, lane) {
-  document.getElementById(prefix + 'surgeCap').addEventListener('input', e => {
-    lane.policy = { ...lane.policy, surgeCap: +e.target.value };
+  const capSlider = document.getElementById(prefix + 'surgeCap');
+  const capVal = document.getElementById(prefix + 'cap-val');
+  capSlider.addEventListener('input', e => {
+    const v = +e.target.value;
+    lane.policy = { ...lane.policy, surgeCap: v };
+    capVal.textContent = v.toFixed(1) + 'x';
   });
+
   document.getElementById(prefix + 'thresholdScale').addEventListener('input', e => {
     lane.policy = { ...lane.policy, thresholdScale: +e.target.value };
   });
-  document.getElementById(prefix + 'relocationStrength').addEventListener('input', e => {
-    lane.policy = { ...lane.policy, relocationStrength: +e.target.value };
+
+  const relocSlider = document.getElementById(prefix + 'relocationStrength');
+  const relocVal = document.getElementById(prefix + 'reloc-val');
+  relocSlider.addEventListener('input', e => {
+    const v = +e.target.value;
+    lane.policy = { ...lane.policy, relocationStrength: v };
+    relocVal.textContent = v.toFixed(2);
   });
-  document.getElementById(prefix + 'flatPricing').addEventListener('change', e => {
+
+  const flatCb = document.getElementById(prefix + 'flatPricing');
+  const surgeRows = [
+    document.getElementById(prefix + 'row-cap'),
+    document.getElementById(prefix + 'row-thresh'),
+    document.getElementById(prefix + 'row-reloc')
+  ];
+  const mutedNote = document.getElementById(prefix + 'muted-note');
+
+  function applyMuting(flat) {
+    surgeRows.forEach(r => r.classList.toggle('muted', flat));
+    mutedNote.classList.toggle('visible', flat);
+  }
+
+  flatCb.addEventListener('change', e => {
     lane.policy = { ...lane.policy, flatPricing: e.target.checked };
+    applyMuting(e.target.checked);
   });
+
+  // Apply initial muted state (control lane starts with flatPricing: true)
+  applyMuting(flatCb.checked);
 }
 bindPolicyControls('ctrl-', lanes.control);
 bindPolicyControls('treat-', lanes.treatment);
+
+function bindSecToggle(prefix) {
+  const btn = document.getElementById(prefix + 'sec-toggle');
+  const section = document.getElementById(prefix + 'secondary');
+  btn.addEventListener('click', () => {
+    const isOpen = section.classList.toggle('open');
+    btn.classList.toggle('open', isOpen);
+  });
+}
+bindSecToggle('ctrl-');
+bindSecToggle('treat-');
 
 document.querySelectorAll('.stab').forEach(btn => {
   btn.addEventListener('click', () => {
@@ -134,11 +174,12 @@ document.getElementById('snapshotBtn').addEventListener('click', () => {
   const c = computeMetrics(lanes.control.metrics, lanes.control.policy);
   const t = computeMetrics(lanes.treatment.metrics, lanes.treatment.policy);
   const pct = (a, b) => (b === 0 ? 'n/a' : (((a - b) / Math.abs(b)) * 100).toFixed(0) + '%');
+  const fmtPct = v => v === null ? 'N/A' : Math.round(v * 100) + '%';
   document.getElementById('compareCard').innerHTML = `
     <div class="drow"><span class="dk">GMV</span><span class="dv">Control ₹${Math.round(c.gmv)} vs Treatment ₹${Math.round(t.gmv)} (${pct(t.gmv, c.gmv)})</span></div>
-    <div class="drow"><span class="dk">Liquidity</span><span class="dv">${Math.round(c.liquidity * 100)}% vs ${Math.round(t.liquidity * 100)}%</span></div>
-    <div class="drow"><span class="dk">Conversion</span><span class="dv">${Math.round(c.conversion * 100)}% vs ${Math.round(t.conversion * 100)}%</span></div>
-    <div class="drow"><span class="dk">Partner acceptance</span><span class="dv">${Math.round(c.partnerAcceptance * 100)}% vs ${Math.round(t.partnerAcceptance * 100)}%</span></div>
+    <div class="drow"><span class="dk">Liquidity</span><span class="dv">${fmtPct(c.liquidity)} vs ${fmtPct(t.liquidity)}</span></div>
+    <div class="drow"><span class="dk">Conversion (surge zones)</span><span class="dv">${fmtPct(c.conversion)} vs ${fmtPct(t.conversion)}</span></div>
+    <div class="drow"><span class="dk">Partner acceptance</span><span class="dv">${fmtPct(c.partnerAcceptance)} vs ${fmtPct(t.partnerAcceptance)}</span></div>
     <div class="drow"><span class="dk">Partner earnings (modeled)</span><span class="dv">₹${Math.round(c.partnerEarnings)} vs ₹${Math.round(t.partnerEarnings)}</span></div>
   `;
 });
