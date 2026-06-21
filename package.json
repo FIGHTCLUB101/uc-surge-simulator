@@ -1,0 +1,8 @@
+{
+  "name": "surge-simulator",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test scripts/sim/__tests__/"
+  }
+}

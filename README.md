@@ -131,16 +131,29 @@ Conversion rate and partner acceptance rate move in **opposite directions** as s
 
 ```
 /
-├── index.html                  # Main interactive dashboard (standalone, embeds the derived data)
-├── README.md                   # This file
-├── DATASETS.md                 # Full dataset links, access instructions, and ward-mapping methodology
-├── CASE_STUDY.md                # Resume bullets + case study narrative
+├── index.html                  # Markup + module entrypoint
+├── package.json                 # type:module, npm test script (no dependencies)
+├── README.md
+├── DATASETS.md
+├── CASE_STUDY.md
 ├── data/
-│   ├── raw/                     # Downloaded source CSVs (gitignored — regenerate, don't commit)
-│   └── processed/                # uber_hourly.json, zone_population.json (committed, verifies index.html's arrays)
-└── scripts/
-    ├── build_uber_hourly.js      # Uber Movement CSVs → hourly demand curve
-    └── build_zone_population.js  # Census ward CSV → per-zone population index
+│   ├── raw/                     # Downloaded source CSVs (gitignored)
+│   └── processed/                # uber_hourly.json, zone_population.json
+├── scripts/
+│   ├── build_uber_hourly.js      # Layer 1 data pipeline (unchanged)
+│   ├── build_zone_population.js  # Layer 2 data pipeline (unchanged)
+│   └── sim/
+│       ├── zones-data.js          # Layer 1/2 real data + demand calculation
+│       ├── rng.js                  # seeded PRNG for deterministic tests
+│       ├── entities.js              # Request/Partner factories
+│       ├── policy.js                 # PolicyConfig, surge formula, modeled constants
+│       ├── engine.js                  # CityEngine tick() pipeline
+│       ├── metrics.js                  # rolling-window real-count PM metrics
+│       ├── scenarios.js                 # Monsoon Downpour / Midnight Concert presets
+│       └── __tests__/                    # node --test unit tests
+└── ui/
+    ├── render.js                  # DOM rendering for one lane
+    └── app.js                      # wires two lanes, controls, snapshot/compare
 ```
 
 ---
@@ -166,6 +179,22 @@ node scripts/build_zone_population.js
 ```
 
 No npm install, no build step, no API keys required.
+
+---
+
+## Decision Simulator
+
+`index.html` now runs two simulation lanes side by side — Control (flat pricing) and
+Treatment (surge pricing) — each a real per-request/per-partner lifecycle simulation
+(see `scripts/sim/engine.js`), not a formula. Adjust each lane's surge cap, threshold
+sensitivity, relocation strength, and flat-pricing toggle independently, then use
+"Snapshot & Compare" to freeze both lanes' metrics side by side. Engine logic is unit
+tested headlessly via `npm test` (Node's built-in test runner, zero dependencies).
+
+Metrics not explicitly marked "modeled" in the dashboard are computed from literal
+event counts (offers, acceptances, fulfillments, expirations) over a rolling 30-tick
+window — see `docs/superpowers/specs/2026-06-18-decision-simulator-design.md` for the
+full metric definitions and which inputs are real data vs. designed assumptions.
 
 ---
 
