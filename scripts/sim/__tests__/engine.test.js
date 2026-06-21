@@ -83,8 +83,8 @@ test('matchAndOffer offers a queued request to an idle partner and locks the pri
   state = { ...state, requests: [
     { id: 'r0', zoneIdx: 0, createdAtTick: 0, status: 'queued', offeredToPartnerId: null, lockedPrice: null, attempts: 0 }
   ]};
-  const policy = createPolicy({ acceptBaseProb: 1, acceptSurgeBonus: 0 }); // always accepts
-  const rng = createRng(1);
+  const policy = createPolicy();
+  const rng = () => 0.0; // 0.0 < 0.55 at 1.0x → always accepts
   const { state: next, events } = matchAndOffer(state, policy, rng);
   assert.equal(next.requests[0].status, 'accepted');
   assert.ok(next.requests[0].lockedPrice > 0);
@@ -100,7 +100,7 @@ test('matchAndOffer re-offers to a second partner in the same tick after a rejec
   state = { ...state, requests: [
     { id: 'r0', zoneIdx: 0, createdAtTick: 0, status: 'queued', offeredToPartnerId: null, lockedPrice: null, attempts: 0 }
   ]};
-  const policy = createPolicy({ acceptBaseProb: 0.5, acceptSurgeBonus: 0, maxOffersPerRequest: 3 }); // first call rejects...
+  const policy = createPolicy({ maxOffersPerRequest: 3 });
   let callCount = 0;
   const rng = () => { callCount += 1; return callCount === 1 ? 0.99 : 0.0; }; // reject first offer, accept second
   const { state: next, events } = matchAndOffer(state, policy, rng);
@@ -116,7 +116,7 @@ test('matchAndOffer expires-by-attempts is left to expireStale, not matchAndOffe
   state = { ...state, requests: [
     { id: 'r0', zoneIdx: 0, createdAtTick: 0, status: 'queued', offeredToPartnerId: null, lockedPrice: null, attempts: 0 }
   ]};
-  const policy = createPolicy({ acceptBaseProb: 0, acceptSurgeBonus: 0, maxOffersPerRequest: 2 });
+  const policy = createPolicy({ maxOffersPerRequest: 2 });
   const rng = () => 0.99; // always reject
   const { state: next } = matchAndOffer(state, policy, rng);
   assert.equal(next.requests[0].status, 'queued'); // still queued, attempts capped at maxOffersPerRequest
@@ -146,13 +146,13 @@ test('completeJobs fulfills an accepted request once its partner reaches busyUnt
     ...state,
     tick: 4,
     partners: [{ ...state.partners[0], status: 'busy', busyUntilTick: 4 }],
-    requests: [{ id: 'r0', zoneIdx: 0, createdAtTick: 0, status: 'accepted', offeredToPartnerId: partnerId, lockedPrice: 700, attempts: 1 }]
+    requests: [{ id: 'r0', zoneIdx: 0, createdAtTick: 0, status: 'accepted', offeredToPartnerId: partnerId, lockedPrice: 750, attempts: 1 }]
   };
-  const { state: next, events } = completeJobs(state);
+  const { state: next, events } = completeJobs(state, createPolicy());
   assert.equal(next.requests[0].status, 'fulfilled');
   assert.equal(next.partners[0].status, 'idle');
   assert.equal(next.partners[0].busyUntilTick, null);
-  assert.deepEqual(events, [{ type: 'fulfilled', zoneIdx: 0, price: 700, surge: 700 / 599 }]);
+  assert.deepEqual(events, [{ type: 'fulfilled', zoneIdx: 0, price: 750, surge: 1.0 }]);
 });
 
 test('completeJobs leaves an accepted request alone if its partner is still busy', () => {
@@ -165,7 +165,7 @@ test('completeJobs leaves an accepted request alone if its partner is still busy
     partners: [{ ...state.partners[0], status: 'busy', busyUntilTick: 4 }],
     requests: [{ id: 'r0', zoneIdx: 0, createdAtTick: 0, status: 'accepted', offeredToPartnerId: partnerId, lockedPrice: 700, attempts: 1 }]
   };
-  const { state: next, events } = completeJobs(state);
+  const { state: next, events } = completeJobs(state, createPolicy());
   assert.equal(next.requests[0].status, 'accepted');
   assert.equal(next.partners[0].status, 'busy');
   assert.equal(events.length, 0);
@@ -200,7 +200,7 @@ test('tick composes the full pipeline and advances the clock and tick counter', 
   let state = createInitialState(ZONES, [4, 4]);
   const policy = createPolicy();
   const rng = createRng(99);
-  const { state: next, events, snapshot } = tick(state, policy, 'all', null, rng, null);
+  const { state: next, events, snapshot } = tick(state, policy, 'all', null, rng, rng, null);
   assert.equal(next.tick, 1);
   assert.equal(next.simMin, state.simMin + 4);
   assert.ok(Array.isArray(events));
@@ -214,7 +214,7 @@ test('tick wraps simMin back to 6am at the end of the day, like the original sim
   state = { ...state, simMin: 24 * 60 - 2 };
   const policy = createPolicy();
   const rng = createRng(99);
-  const { state: next } = tick(state, policy, 'all', null, rng, null);
+  const { state: next } = tick(state, policy, 'all', null, rng, rng, null);
   assert.equal(next.simMin, 6 * 60);
 });
 
@@ -227,26 +227,26 @@ test('tick prunes terminal requests older than 10 ticks to bound memory growth',
   ]};
   const policy = createPolicy({ spawnRate: 0 });
   const rng = createRng(1);
-  const { state: next } = tick(state, policy, 'all', null, rng, null);
+  const { state: next } = tick(state, policy, 'all', null, rng, rng, null);
   assert.ok(!next.requests.some(r => r.id === 'old'));
   assert.ok(next.requests.some(r => r.id === 'recent'));
 });
 
-test('a lower surgeCap produces lower cumulative GMV than a higher cap under identical demand', () => {
+test('the sweet-spot surgeCap (2.0x) produces higher GMV than a too-low cap (1.2x)', () => {
   resetEntityIds();
   const runFor = (surgeCap, ticks) => {
     let state = createInitialState(ZONES, [3, 3]);
-    const policy = createPolicy({ surgeCap, acceptBaseProb: 1, acceptSurgeBonus: 0 });
+    const policy = createPolicy({ surgeCap });
     const rng = createRng(123);
     let gmv = 0;
     for (let i = 0; i < ticks; i++) {
-      const result = tick(state, policy, 'all', null, rng, null);
+      const result = tick(state, policy, 'all', null, rng, rng, null);
       state = result.state;
       gmv += result.events.filter(e => e.type === 'fulfilled').reduce((s, e) => s + e.price, 0);
     }
     return gmv;
   };
-  const lowCapGmv = runFor(1.2, 30);
-  const highCapGmv = runFor(3.0, 30);
-  assert.ok(highCapGmv >= lowCapGmv);
+  const sweetSpotGmv = runFor(2.0, 30);
+  const tooLowGmv = runFor(1.2, 30);
+  assert.ok(sweetSpotGmv >= tooLowGmv, `sweet spot GMV ${sweetSpotGmv} should exceed too-low cap GMV ${tooLowGmv}`);
 });

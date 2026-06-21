@@ -4,7 +4,7 @@ import { createPolicy, validatePolicy, surgeMultiplier } from '../policy.js';
 
 test('createPolicy returns sensible defaults', () => {
   const p = createPolicy();
-  assert.equal(p.surgeCap, 3.0);
+  assert.equal(p.surgeCap, 2.0);        // was 3.0
   assert.equal(p.flatPricing, false);
   assert.equal(p.maxOffersPerRequest, 3);
 });
@@ -42,6 +42,16 @@ test('surgeMultiplier follows the threshold ladder and respects the cap', () => 
 test('surgeMultiplier respects a lower surgeCap', () => {
   const p = createPolicy({ surgeCap: 1.5 });
   assert.equal(surgeMultiplier(10, p), 1.5);
+});
+
+test('surgeMultiplier is monotonically non-decreasing through the top threshold boundary', () => {
+  const p = createPolicy({ surgeCap: 3.0 });
+  // No jump at the top tier — value just below and just above ratio=1.60 should be smooth
+  const justBelow = surgeMultiplier(1.599, p);
+  const atBoundary = surgeMultiplier(1.60, p);
+  const justAbove = surgeMultiplier(1.601, p);
+  assert.ok(atBoundary >= justBelow, 'multiplier should not drop at ratio=1.60');
+  assert.ok(justAbove >= atBoundary, 'multiplier should continue rising above ratio=1.60');
 });
 
 test('thresholdScale shifts when surge kicks in', () => {

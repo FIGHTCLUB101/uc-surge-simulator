@@ -3,6 +3,23 @@ import { createPartner } from './entities.js';
 import { computeDemandIndex } from './zones-data.js';
 import { surgeMultiplier } from './policy.js';
 
+// Illustrative elasticity curves — not sourced from measured data. See spec §5.4, §5.5, §5.8.
+const ACCEPTANCE_CURVE = [
+  [1.0, 0.55], [1.2, 0.62], [1.5, 0.70],
+  [1.8, 0.78], [2.2, 0.88], [3.0, 0.92]
+];
+
+export function lerpCurve(curve, x) {
+  if (x <= curve[0][0]) return curve[0][1];
+  if (x >= curve[curve.length - 1][0]) return curve[curve.length - 1][1];
+  for (let i = 0; i < curve.length - 1; i++) {
+    const [x0, y0] = curve[i];
+    const [x1, y1] = curve[i + 1];
+    if (x <= x1) return y0 + (y1 - y0) * (x - x0) / (x1 - x0);
+  }
+  return curve[curve.length - 1][1];
+}
+
 export function createInitialState(zones, partnersPerZone) {
   return {
     tick: 0,
@@ -87,7 +104,7 @@ export function matchAndOffer(state, policy, rng) {
         if (req.lockedPrice == null) req.lockedPrice = policy.basePrice * surge;
         events.push({ type: 'offered', zoneIdx: zi, surge });
 
-        const acceptProb = Math.min(0.97, policy.acceptBaseProb + policy.acceptSurgeBonus * (surge - 1));
+        const acceptProb = lerpCurve(ACCEPTANCE_CURVE, surge);
         if (rng() < acceptProb) {
           req.status = 'accepted';
           req.offeredToPartnerId = partner.id;
@@ -104,13 +121,13 @@ export function matchAndOffer(state, policy, rng) {
   return { state: { ...state, requests, partners }, events };
 }
 
-export function completeJobs(state) {
+export function completeJobs(state, policy) {
   const events = [];
   const requests = state.requests.map(r => {
     if (r.status !== 'accepted') return r;
     const partner = state.partners.find(p => p.id === r.offeredToPartnerId);
     if (partner && state.tick >= partner.busyUntilTick) {
-      events.push({ type: 'fulfilled', zoneIdx: r.zoneIdx, price: r.lockedPrice, surge: r.lockedPrice / 599 });
+      events.push({ type: 'fulfilled', zoneIdx: r.zoneIdx, price: r.lockedPrice, surge: r.lockedPrice / policy.basePrice });
       return { ...r, status: 'fulfilled' };
     }
     return r;
@@ -146,23 +163,23 @@ export function relocatePartners(state, policy, rng) {
   return { state: { ...state, partners }, events };
 }
 
-export function tick(state, policy, svcKey, activeEventKey, rng, demandOverride) {
+export function tick(state, policy, svcKey, activeEventKey, demandRng, decisionRng, demandOverride) {
   let events = [];
   let s = state;
 
-  let step = spawnRequests(s, policy, svcKey, activeEventKey, rng, demandOverride);
+  let step = spawnRequests(s, policy, svcKey, activeEventKey, demandRng, demandOverride);
   s = step.state; events = events.concat(step.events);
 
   step = expireStale(s, policy);
   s = step.state; events = events.concat(step.events);
 
-  step = matchAndOffer(s, policy, rng);
+  step = matchAndOffer(s, policy, decisionRng);
   s = step.state; events = events.concat(step.events);
 
-  step = completeJobs(s);
+  step = completeJobs(s, policy);
   s = step.state; events = events.concat(step.events);
 
-  step = relocatePartners(s, policy, rng);
+  step = relocatePartners(s, policy, decisionRng);
   s = step.state; events = events.concat(step.events);
 
   const requests = s.requests.filter(r =>

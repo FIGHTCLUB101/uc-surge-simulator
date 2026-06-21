@@ -9,20 +9,18 @@ export const BASE_MULTIPLIERS = [1.0, 1.2, 1.5, 1.8, 2.2, 2.5];
 
 export function createPolicy(overrides = {}) {
   return {
-    surgeCap: 3.0,
+    surgeCap: 2.0,              // was 3.0; real-data sweet spot (spec §2)
     thresholdScale: 1.0,
     flatPricing: false,
     relocationStrength: 0.5,
     relocationThreshold: 1.8,
-    relocationCostRate: 0.05,
+    relocationCostRate: 0.036,  // was 0.05; gives ≈₹40 cost at blended basePrice (spec §5.3)
     maxOffersPerRequest: 3,
-    maxWaitTicks: 3,
+    maxWaitTicks: 90,           // was 3; UC jobs cancel after ~90 sim-minutes (spec §5.7)
     spawnRate: 1.6,
     serviceDurationTicks: 4,
-    basePrice: 599,
-    payoutRate: 0.7,
-    acceptBaseProb: 0.5,
-    acceptSurgeBonus: 0.25,
+    basePrice: 750,             // was 599; blended avg UC Bangalore price (spec §5.2)
+    payoutRate: 0.78,           // was 0.7; UC partners keep 75-80% (spec §5.1)
     ...overrides
   };
 }
@@ -47,6 +45,6 @@ export function surgeMultiplier(ratio, policy) {
   else if (ratio < scaled[3]) mult = BASE_MULTIPLIERS[3];
   else if (ratio < scaled[4]) mult = BASE_MULTIPLIERS[4];
   else if (ratio < scaled[5]) mult = BASE_MULTIPLIERS[5];
-  else mult = 1.0 + ratio * 1.2;
+  else mult = BASE_MULTIPLIERS[5] + (ratio - scaled[5]) * 1.2;
   return Math.min(policy.surgeCap, mult);
 }
