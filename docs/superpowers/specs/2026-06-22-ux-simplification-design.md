@@ -36,6 +36,7 @@ The Surge Pricing Decision Simulator is technically strong — a live two-lane A
 
 ### Future scope (deferred — not in this spec)
 - **Approach C:** Progressive disclosure redesign — context strip at top, scenario row as primary entry point, sparkline trend arrows on spotlight metrics
+- **Supply-side partner model (Phase 2):** Add working hours, fatigue, shift start/end, and earnings-goal attributes to the `Partner` entity. Currently partners are moving dots (`{ status, zone, busyUntil }`). Real marketplace behavior requires partners who stop accepting once they've hit their daily earnings target, or who are unavailable before their shift starts. Without this, surge → partners teleport to high-demand zones instantly, which feels artificial. This is the highest-value deferred improvement.
 - **Additional engine improvements:** Actual Urban Company Bangalore zone-level partner density data if/when publicly available
 
 ---
@@ -200,35 +201,38 @@ This sets the relocation incentive threshold: partners only relocate when surge 
 
 **Current:** Unknown placeholder curve
 
-**Real data anchor:** No India home services-specific acceptance rate study found. Inferring from:
-- Urban Company H1 CY2024: partners delivering 30+ services/month earn ₹34,553 net. At ₹499 base and 78% payout = ₹389/job, this implies ~89 jobs/month for top performers — suggesting high acceptance rates when earnings are attractive.
-- General gig economy research (ILO India, 2023): platform workers in India respond strongly to earnings above ₹300/hr threshold.
-- Uber surge research (global, applied proportionally): acceptance rates rise sharply from ~65% at 1.0x to ~88% at 1.5x, then plateau around ~93% above 2.0x.
+**Framing:** No India home services-specific acceptance rate study exists. This curve is an **illustrative elasticity curve based on economic intuition**, not measured data. It should be disclosed as such in code comments and in the simulator's source note. The intuition: home service partners have more scheduling flexibility than ride-hailing drivers, so their baseline acceptance rate at 1.0x is lower — they can defer work rather than accept a low-margin job immediately. Surge meaningfully lifts acceptance but plateaus earlier than ride-hailing because scheduling (not just price) constrains capacity.
 
-**New acceptance probability curve:**
+Informed by:
+- Urban Company H1 CY2024: partners delivering 30+ jobs/month earn ₹34,553 net ÷ ~30 jobs ≈ ₹1,152/job net. Suggests willingness to accept varies strongly with volume, not just per-job rate.
+- ILO India gig economy report (2023): platform workers respond to earnings above ₹300/hr threshold — implies baseline acceptance is moderate, not high.
+- Economic intuition from Uber surge literature (proportionally adjusted for home services scheduling flexibility).
+
+**Acceptance probability curve (illustrative elasticity — not measured):**
 
 | Surge multiplier | Partner acceptance probability |
 |---|---|
-| 1.0x | 0.62 |
-| 1.2x | 0.72 |
-| 1.5x | 0.83 |
-| 1.8x | 0.89 |
-| 2.0x | 0.92 |
-| 2.5x | 0.94 |
-| 3.0x | 0.95 |
+| 1.0x | 0.55 |
+| 1.2x | 0.62 |
+| 1.5x | 0.70 |
+| 1.8x | 0.78 |
+| 2.2x | 0.88 |
+| 3.0x | 0.92 |
 
-Implementation: replace the current acceptance model in `engine.js` with **linear interpolation** between adjacent rows of this table (clamp to 0.62 below 1.0x, clamp to 0.95 above 3.0x).
+Implementation: replace the current acceptance model in `engine.js` with **linear interpolation** between adjacent rows of this table (clamp to 0.55 below 1.0x, clamp to 0.92 above 3.0x). Add a code comment: `// Illustrative elasticity curve — not sourced from measured data. See spec §5.4.`
 
 ### 5.5 Customer Conversion (WTP) Curve
 
 **Current:** Unknown placeholder curve
 
-**Real data anchor:** No India-specific home services WTP study at surge prices found. Inferring from:
-- India urban home services market: top-8-city customers show "willingness to pay for quality and convenience" (Grand View Research, 2024) but remain price-sensitive vs Western markets.
-- Urban Company's own case study finding (from CASE_STUDY.md): conversion drops sharply above 2.0x based on simulation calibration — treating this as a real signal since it was the author's observed finding.
-- General India e-commerce price sensitivity: 15–20% demand drop per 10% price increase in urban markets (RedSeer 2023).
+**Framing:** No India-specific home services WTP study at surge prices found. This curve is an **illustrative elasticity curve based on economic intuition**, not measured data — disclosed as such in code comments. The intuition: India urban home services customers are convenience-driven but price-sensitive; demand drops meaningfully above 1.5x and sharply above 2.0x.
 
-**New customer conversion (WTP) curve:**
+Informed by:
+- India urban home services market: top-8-city customers show "willingness to pay for quality and convenience" (Grand View Research, 2024) but remain price-sensitive relative to Western markets.
+- General India e-commerce price sensitivity: 15–20% demand drop per 10% price increase in urban markets (RedSeer 2023).
+- Urban Company's own observed finding (CASE_STUDY.md): conversion drops sharply above 2.0x.
+
+**Conversion curve (illustrative elasticity — not measured):**
 
 | Surge multiplier | Customer conversion probability |
 |---|---|
@@ -240,7 +244,9 @@ Implementation: replace the current acceptance model in `engine.js` with **linea
 | 2.5x | 0.34 |
 | 3.0x | 0.22 |
 
-Implementation: replace the current conversion model in `engine.js` with **linear interpolation** between adjacent rows of this table (clamp to 0.86 below 1.0x, clamp to 0.22 above 3.0x).
+Implementation: replace the current conversion model in `engine.js` with **linear interpolation** between adjacent rows (clamp to 0.86 below 1.0x, clamp to 0.22 above 3.0x). Add code comment: `// Illustrative elasticity curve — not sourced from measured data. See spec §5.5.`
+
+**Important distinction from §5.8 (demand suppression):** This curve governs whether a customer who has already submitted a request converts to a booking. Section 5.8 governs whether a potential customer even submits a request. Both must be implemented for realistic surge feedback.
 
 ### 5.6 Service Category Demand Profiles (Hourly)
 
@@ -289,6 +295,73 @@ These replace the current profiles in `scripts/sim/zones-data.js` (or wherever h
 
 **New value:** `REQUEST_EXPIRY_TICKS = 90` (sim-minutes before an unmatched request expires)
 
+### 5.8 Demand Suppression at Request Generation (Feedback Loop Safeguard)
+
+**Problem:** Section 5.5 governs conversion of existing requests. But if high surge only filters acceptance on existing requests without reducing new request volume, the feedback loop runs away: higher surge → higher partner acceptance → more fulfillment → higher GMV → the optimal answer is always "set cap to 3x." That makes policy tuning trivial and the simulation dishonest.
+
+**Fix:** Apply a demand suppression multiplier at **request generation time** — before requests enter the queue. At high surge, fewer potential customers even initiate a booking.
+
+**Demand suppression curve (applied per-zone at request generation):**
+
+| Zone surge multiplier | Demand suppression (fraction of baseline requests generated) |
+|---|---|
+| 1.0x | 1.00 |
+| 1.2x | 0.97 |
+| 1.5x | 0.92 |
+| 1.8x | 0.85 |
+| 2.0x | 0.78 |
+| 2.5x | 0.65 |
+| 3.0x | 0.50 |
+
+Implementation: in `engine.js`, during the request generation step each tick, multiply the zone's expected new requests by the interpolated suppression factor for that zone's current surge level.
+
+**Combined effect at 3.0x surge:**
+- Demand volume: 50% of baseline enters the queue
+- Of those, 22% convert (WTP curve, §5.5)
+- Net bookings ≈ 11% of baseline demand
+
+This creates a natural ceiling: at 3.0x the market effectively halts new demand, making GMV collapse despite high partner acceptance. The simulation now has a genuine trade-off curve with a peak somewhere between 1.5x and 2.0x — which is exactly the insight the tool is designed to demonstrate.
+
+**No saturation ceiling logic needed:** The demand suppression curve alone produces the correct shape. Do not add additional fulfillment-rate-based demand dampening — it would double-count the effect and destabilize the simulation.
+
+### 5.9 Policy Verdict Panel
+
+**Problem:** The current Snapshot & Compare card outputs raw metric rows. PMs don't think in metrics — they think in decisions. A recruiter or interviewer looking at two columns of numbers has to do the synthesis themselves.
+
+**Fix:** Replace the compare card's raw metric dump with a structured **Policy Verdict**: delta summary + one-line recommendation generated by rule-based logic comparing the two lanes' snapshot metrics.
+
+**Output format:**
+
+```
+Policy Verdict
+
+Treatment vs Control:
+  GMV          +18%   ↑
+  Fulfillment   +9%   ↑
+  Partner earn +14%   ↑
+  Surge exposure +31% ⚠
+
+Recommendation:
+  Deploy surge pricing to high-demand zones.
+  Cap at 2.0x — above that, customer drop-off erodes the GMV gain.
+```
+
+**Rule-based recommendation logic** (evaluated in order, first match wins):
+
+| Condition | Recommendation |
+|---|---|
+| GMV Δ > 10% AND liquidity Δ > 0% AND partnerEarnings Δ > 0% AND surgeExposure Δ < 20% | "Treatment wins cleanly — deploy surge to all high-demand zones." |
+| GMV Δ > 10% AND liquidity Δ < −5% | "Revenue up but fulfillment suffers. Deploy to high-income zones only; add a customer-facing price timer." |
+| surgeExposure Δ > 30% AND liquidity Δ ≤ 0% | "Surge cap too aggressive — customer trust at risk. Reduce max multiplier to 1.8x and re-test." |
+| GMV Δ < 5% AND liquidity Δ < 5% | "No significant difference at this setting. Increase scenario intensity or widen the policy gap to see differentiation." |
+| default | "Mixed results — Treatment improves revenue but watch fulfillment. Start deployment at 1.5x cap and step up." |
+
+**Surge exposure Δ** = % change in (zones at >2.2x) between Treatment and Control snapshots.
+
+**Implementation:** Replace the `snapshotBtn` click handler's `innerHTML` block in `ui/app.js` with a `generateVerdict(controlMetrics, treatmentMetrics)` function that computes deltas, runs the rule table, and renders the verdict HTML. No new dependencies — pure JS.
+
+**What stays the same:** The raw metric rows are moved to a "Details ▾" collapsible below the verdict so they remain accessible but don't dominate the output.
+
 ---
 
 ## 6. Component Interaction Map
@@ -310,8 +383,12 @@ index.html
 
 scripts/sim/engine.js
   — Updated: PARTNER_PAYOUT_RATE, RELOCATION_COST_PER_ZONE, REQUEST_EXPIRY_TICKS
-  — Updated: partner acceptance lookup table + interpolation
-  — Updated: customer conversion (WTP) lookup table + interpolation
+  — Updated: partner acceptance lookup table + linear interpolation (§5.4)
+  — Updated: customer conversion (WTP) lookup table + linear interpolation (§5.5)
+  — Added: demand suppression multiplier at request generation time (§5.8)
+
+ui/app.js
+  — Updated: snapshotBtn handler replaced with generateVerdict() → Policy Verdict HTML (§5.9)
 
 scripts/sim/zones-data.js
   — Updated: DEMAND_PROFILES hourly arrays (all 5 categories)
@@ -345,19 +422,24 @@ The frontend-design skill should be invoked during implementation to finalize:
 4. The zone tile color legend is immediately visible without searching for it
 
 **Engine:**
-1. Every parameter previously tagged "modeled" now has a real-data source cited in code comments
-2. The partner acceptance and customer conversion curves produce the 1.5x–2.0x sweet spot finding without manual tuning — the real-data curves should reproduce this naturally
+1. Every parameter previously tagged "modeled" now has a real-data source or an explicit "illustrative elasticity" label cited in code comments — no silent magic numbers
+2. Setting surge cap to 3.0x does NOT produce best-all-metrics outcome — demand suppression + WTP curve create a genuine peak around 1.5x–2.0x without manual tuning
 3. Hourly demand profiles show a clear morning peak for cleaning, midday peak for AC, and dual morning/evening peak for plumbing — visibly distinct zone behavior by service type
+
+**Policy Verdict:**
+4. After snapshotting, the verdict panel renders a readable recommendation (not just numbers) within 1 second
+5. The recommendation changes meaningfully when the Treatment surge cap is changed from 1.5x to 2.5x — the rule table must produce different outputs at these two settings
 
 ---
 
 ## 9. What This Does NOT Change
 
 - The narrative / story of the tool is not changed — no hero text or "what this shows" header (Approach C, future scope)
-- The Snapshot & Compare card is not repositioned — Prompt 3 scrolls to it
+- The Snapshot & Compare card is not repositioned — Prompt 3 scrolls to it (its output is replaced by Policy Verdict, §5.9)
 - The service-filter tabs are not relabeled — already plain English
 - No new dependencies, no build step changes
 - Simulation tick algorithm, matching logic, and relocation decision logic are untouched
+- Partner entity structure (`{ status, zone, busyUntil }`) is not changed — supply-side richness is Phase 2
 
 ---
 
