@@ -698,7 +698,7 @@ test('matchAndOffer re-offers to a second partner in the same tick after a rejec
   state = { ...state, requests: [
     { id: 'r0', zoneIdx: 0, createdAtTick: 0, status: 'queued', offeredToPartnerId: null, lockedPrice: null, attempts: 0 }
   ]};
-  const policy = createPolicy({ acceptBaseProb: 0, acceptSurgeBonus: 0, maxOffersPerRequest: 3 }); // first call rejects...
+  const policy = createPolicy({ acceptBaseProb: 0.5, acceptSurgeBonus: 0, maxOffersPerRequest: 3 }); // first call rejects, second accepts
   let callCount = 0;
   const rng = () => { callCount += 1; return callCount === 1 ? 0.99 : 0.0; }; // reject first offer, accept second
   const { state: next, events } = matchAndOffer(state, policy, rng);
@@ -971,7 +971,7 @@ export function relocatePartners(state, policy, rng) {
   const partners = state.partners.map(p => {
     if (p.status !== 'idle' || p.zoneIdx === targetZone) return p;
     const fromSurge = surges[p.zoneIdx];
-    if (fromSurge >= policy.relocationThreshold) return p;
+    if (fromSurge >= maxSurge) return p;
     if (rng() < policy.relocationStrength) {
       const avgPrice = policy.basePrice * 1.5;
       events.push({ type: 'relocated', cost: policy.relocationCostRate * avgPrice });
@@ -1305,8 +1305,10 @@ test('concert produces a demandOverride targeting its spike zone while active, n
 
 test('concert produces no override before it starts or after it ends', () => {
   const policy = createPolicy();
-  const before = applyScenario('concert', policy, 0, 0);
+  const before = applyScenario('concert', policy, 5, 10); // simTick 5 is before scenarioStartTick 10
   assert.equal(before.demandOverride, null);
+  const after = applyScenario('concert', policy, 10 + SCENARIOS.concert.durationTicks, 10);
+  assert.equal(after.demandOverride, null);
 });
 ```
 
