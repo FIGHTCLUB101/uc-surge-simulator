@@ -16,7 +16,7 @@ export const SCENARIOS = {
   concert: {
     label: 'Midnight Concert',
     spikeZoneIdx: 10, // Yelahanka: a peripheral zone, to test relocation speed
-    spikeBoost: 0.6,
+    spikeBoost: 0.95,
     startTick: 0, // caller passes the actual start as scenarioStartTick
     durationTicks: 40
   }

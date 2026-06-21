@@ -29,7 +29,7 @@ export function renderMetrics(root, prefix, metrics) {
     if (el) el.textContent = txt;
   };
   set('m-liq', Math.round(metrics.liquidity * 100) + '%');
-  set('m-conv', Math.round(metrics.conversion * 100) + '%');
+  set('m-conv', metrics.conversion === null ? 'N/A' : Math.round(metrics.conversion * 100) + '%');
   set('m-acc', Math.round(metrics.partnerAcceptance * 100) + '%');
   set('m-gmv', '₹' + Math.round(metrics.gmv).toLocaleString('en-IN'));
   set('m-earn', '₹' + Math.round(metrics.partnerEarnings).toLocaleString('en-IN'));

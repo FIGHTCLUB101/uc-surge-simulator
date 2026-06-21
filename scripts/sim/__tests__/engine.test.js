@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createInitialState, zoneSurge, spawnRequests, expireStale, matchAndOffer, customerAbandon } from '../engine.js';
+import { lerpCurve, createInitialState, zoneSurge, spawnRequests, expireStale, matchAndOffer, customerAbandon } from '../engine.js';
 import { createPolicy } from '../policy.js';
 import { createRng } from '../rng.js';
 import { resetEntityIds } from '../entities.js';
@@ -9,6 +9,29 @@ const ZONES = [
   { name: 'A', pop: 1, income: 1 },
   { name: 'B', pop: 0.2, income: 0.2 }
 ];
+
+test('lerpCurve: exact control-point match returns that y value', () => {
+  const curve = [[1.0, 0.55], [1.5, 0.70], [3.0, 0.92]];
+  assert.equal(lerpCurve(curve, 1.0), 0.55);
+  assert.equal(lerpCurve(curve, 1.5), 0.70);
+  assert.equal(lerpCurve(curve, 3.0), 0.92);
+});
+
+test('lerpCurve: interpolates linearly between control points', () => {
+  const curve = [[1.0, 0.55], [1.5, 0.70], [3.0, 0.92]];
+  const mid = lerpCurve(curve, 1.25); // midpoint of [1.0,0.55] and [1.5,0.70]
+  assert.ok(Math.abs(mid - 0.625) < 0.0001, `expected 0.625 got ${mid}`);
+});
+
+test('lerpCurve: below minimum clamps to first y value', () => {
+  const curve = [[1.0, 0.55], [3.0, 0.92]];
+  assert.equal(lerpCurve(curve, 0.5), 0.55);
+});
+
+test('lerpCurve: above maximum clamps to last y value', () => {
+  const curve = [[1.0, 0.55], [3.0, 0.92]];
+  assert.equal(lerpCurve(curve, 5.0), 0.92);
+});
 
 test('createInitialState builds zones with demand 0 and the right partner counts', () => {
   resetEntityIds();

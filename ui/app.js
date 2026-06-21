@@ -295,9 +295,9 @@ document.getElementById('p1').addEventListener('click', () => {
 document.getElementById('p2').addEventListener('click', () => {
   const capSlider = document.getElementById('treat-surgeCap');
   const capVal = document.getElementById('treat-cap-val');
-  capSlider.value = '2.0';
-  capVal.textContent = '2.0x';
-  lanes.treatment.policy = { ...lanes.treatment.policy, surgeCap: 2.0 };
+  capSlider.value = '2.5';
+  capVal.textContent = '2.5x';
+  lanes.treatment.policy = { ...lanes.treatment.policy, surgeCap: 2.5 };
 
   // Auto-expand treatment secondary to reveal conversion metric
   const sec = document.getElementById('treat-secondary');
